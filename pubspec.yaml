@@ -1,0 +1,59 @@
+name: firstgame
+description: "A new Flutter project."
+publish_to: 'none' # Remove this line if you plan to publish to pub.dev
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # Core dependencies for your 2048 game
+  shared_preferences: ^2.2.2
+  google_mobile_ads: ^5.1.0
+  just_audio: ^0.9.38
+  provider: ^6.1.2 # Rozważ aktualizację do nowszej wersji, np. ^6.0.5 lub najnowszej stabilnej
+
+  # iOS style icons (można usunąć, jeśli nie używasz specyficznie ikon Cupertino)
+  # cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0 # Dobry dla utrzymania jakości kodu, rozważ aktualizację np. do ^4.0.0, jeśli używasz nowszego Flutters
+
+# Flutter specific entries
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/arena_ui/
+    - assets/moneta.png
+    - assets/ramka.png
+    - assets/cards_stack_cross.png
+    - assets/cards_take.png
+    - assets/sounds/ # Upewnij się, że ten folder istnieje i zawiera pliki dźwiękowe
+    - assets/ui/kenney_ui-pack (2)/PNG/Blue/Double/button_rectangle_depth_gloss.png
+    - assets/ui/kenney_ui-pack (2)/PNG/Yellow/Double/button_rectangle_depth_gloss.png
+    - assets/ui/kenney_ui-pack (2)/PNG/Blue/Double/button_square_depth_gloss.png
+    - assets/ui/kenney_ui-pack (2)/PNG/Yellow/Double/button_square_depth_gloss.png
+    - assets/ui/kenney_board-game-icons (1)/PNG/Double (128px)/award.png
+    - assets/ui/kenney_board-game-icons (1)/PNG/Double (128px)/cards_stack.png
+    - assets/ui/kenney_board-game-icons (1)/PNG/Double (128px)/crown_a.png
+    - assets/ui/lobby_background_v1.png
+    - assets/ui/arena_lobby_background_v1.png
+    - assets/ui/arena_bottom_hud_v1.png
+    - assets/ui/arena_control_frame_v1.png
+    - assets/ui/arena_coin_frame_v1.png
+    - assets/ui/arena_match_background_v1.png
+    - assets/ui/arena_match_hud_v1.png
+    - assets/ui/arena_match_hud_v2.png
+    - assets/ui/arena_digits/
+    - assets/ui/arena_board_frame_a_v2.png
+    # Jeśli masz obrazy lub inne zasoby, dodaj je tutaj, np.:
+    # - assets/images/

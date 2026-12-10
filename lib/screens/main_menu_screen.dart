@@ -285,70 +285,76 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   }
 
   Widget _buildPlayLobby(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Image.asset(_arenaLobbyBackgroundAsset, fit: BoxFit.cover),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0x22090C26), Color(0x44090C26)],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-            ),
-          ),
-        ),
-        Positioned(
-          top: MediaQuery.paddingOf(context).top + 9,
-          left: 12,
-          right: 12,
-          child: _buildLobbyTopControls(context),
-        ),
-        SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,62,24,104),child:Center(
-          child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-            Card(color:arenaPurple,child:ListTile(
-              leading:const Icon(Icons.emoji_events,color:arenaGold),title:const Text('CLASSIC',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
-              subtitle:Text(_tr('7×7 • 10 rund • test z botem','7×7 • 10 rounds • bot test'),style:const TextStyle(color:Colors.white70)),
-              trailing:const Icon(Icons.expand_more,color:arenaGold),onTap:_selectMode)),
+    return Stack(fit:StackFit.expand,children:[
+      Image.asset(_arenaLobbyBackgroundAsset,fit:BoxFit.cover),
+      const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+        colors:[Color(0x10090c26),Color(0x00090c26),Color(0xa0111429),Color(0xe9121025)],stops:[0,.35,.72,1]))),
+      SafeArea(child:LayoutBuilder(builder:(context,c){
+        return Padding(padding:const EdgeInsets.fromLTRB(13,64,13,105),child:Align(alignment:Alignment.bottomCenter,
+          child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:470),child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+            Text(_tr('ARENA','ARENA'),style:const TextStyle(color:Color(0xffffe5b4),fontWeight:FontWeight.w900,fontSize:32,letterSpacing:4,shadows:[Shadow(color:Colors.black,blurRadius:8)])),
+            const SizedBox(height:9),
+            ArenaPanel(padding:const EdgeInsets.fromLTRB(12,9,12,9),child:Column(children:[
+              InkWell(onTap:_selectMode,borderRadius:BorderRadius.circular(9),child:Row(children:[
+                Image.asset(_crownIconAsset,width:34,height:34,color:arenaGold),
+                const SizedBox(width:10),
+                Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                  const Text('CLASSIC',style:TextStyle(color:arenaGold,fontSize:21,fontWeight:FontWeight.w900,letterSpacing:1)),
+                  Text(_tr('7×7 • 10 rund • trening','7×7 • 10 rounds • practice'),style:const TextStyle(color:Colors.white70,fontSize:11)),
+                ])),
+                const Icon(Icons.keyboard_arrow_down,color:arenaGold,size:28),
+              ])),
+              const Divider(height:18,color:Color(0x668d754f)),
+              Row(children:[
+                Expanded(child:Text('${_tr('ZESTAW','DECK')} ${_loadout.active+1}',style:const TextStyle(color:Colors.white70,fontWeight:FontWeight.w800,fontSize:11))),
+                InkWell(onTap:()=>_selectTab(1),child:Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Text(_tr('Zmień  ›','Change  ›'),style:const TextStyle(color:arenaGold,fontSize:12,fontWeight:FontWeight.bold)))),
+              ]),
+              ArenaDeckPreview(deck:_loadout.deck,polish:_polish,height:65),
+            ])),
             const SizedBox(height:12),
-            Card(color:arenaPurple,child:Padding(padding:const EdgeInsets.all(8),child:Column(children:[
-              Text('${_tr('Aktywny zestaw','Active deck')} ${_loadout.active+1}',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
-              ArenaDeckPreview(deck:_loadout.deck,polish:_polish),
-              TextButton(onPressed:()=>_selectTab(1),child:Text(_tr('Zmień zestaw','Change deck'))),
-            ]))),
-            const SizedBox(height:10),
-            SizedBox(width:double.infinity,child:FilledButton(onPressed:_ready,child:Padding(padding:const EdgeInsets.all(12),child:Text(_tr('GRAJ','PLAY'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:22))))),
-          ])),
-        ))),
-      ],
-    );
+            ArenaButton(label:_tr('GRAJ','PLAY'),gold:true,icon:Icons.play_arrow_rounded,height:56,onTap:_ready),
+            const SizedBox(height:5),
+            Text(_tr('Mecz testowy przeciwko botowi','Practice match against a bot'),style:const TextStyle(color:Colors.white70,fontSize:11)),
+          ]))))); 
+      })),
+      Positioned(top:MediaQuery.paddingOf(context).top+9,left:12,right:12,child:_buildLobbyTopControls(context)),
+    ]);
   }
 
   Future<void> _selectMode() async {
-    await showDialog<void>(context:context,builder:(ctx)=>SimpleDialog(title:Text(_tr('Wybierz tryb','Choose mode')),children:[
-      SimpleDialogOption(onPressed:()=>Navigator.pop(ctx),child:const ListTile(leading:Icon(Icons.check_circle),title:Text('Classic'))),
-      for(final mode in ['Obstacles','Special Tiles','Frozen','Chaos'])
-        ListTile(enabled:false,leading:const Icon(Icons.lock_outline),title:Text(mode),subtitle:Text(_tr('Wkrótce','Coming soon'))),
-    ]));
+    await showDialog<void>(context:context,builder:(ctx)=>Dialog(backgroundColor:Colors.transparent,
+      child:ArenaPanel(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text(_tr('WYBIERZ TRYB','CHOOSE MODE'),style:const TextStyle(color:arenaGold,fontSize:19,fontWeight:FontWeight.w900)),
+        const SizedBox(height:12),
+        ArenaButton(label:'Classic',gold:true,icon:Icons.check_circle_outline,onTap:()=>Navigator.pop(ctx)),
+        const SizedBox(height:7),
+        for(final mode in ['Obstacles','Special Tiles','Frozen','Chaos'])
+          Padding(padding:const EdgeInsets.only(bottom:6),child:ArenaButton(label:'$mode · ${_tr('wkrótce','soon')}',icon:Icons.lock_outline,onTap:null)),
+        ArenaButton(label:_tr('Wróć','Back'),onTap:()=>Navigator.pop(ctx)),
+      ]))));
   }
   Future<void> _ready() async {
-    final ready=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(context,update)=>AlertDialog(
-      title:Text(_tr('Potwierdź zestaw','Confirm deck')),
-      content:SizedBox(width:300,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButton<int>(value:_loadout.active,isExpanded:true,items:[for(var i=0;i<3;i++) DropdownMenuItem(value:i,child:Text('${_tr('Zestaw','Deck')} ${i+1}'))],onChanged:(v){if(v!=null){_loadout.select(v);update((){});}}),
-        ArenaDeckPreview(deck:_loadout.deck,polish:_polish),
-        const SizedBox(height:12),
-        Text(_tr('Poziom bota','Bot difficulty')),
-        DropdownButton<ArenaDifficulty>(value:_difficulty,isExpanded:true,items:[
-          DropdownMenuItem(value:ArenaDifficulty.easy,child:Text(_tr('Łatwy','Easy'))),
-          DropdownMenuItem(value:ArenaDifficulty.normal,child:Text(_tr('Normalny','Normal'))),
-          DropdownMenuItem(value:ArenaDifficulty.hard,child:Text(_tr('Trudny','Hard')))
-        ],onChanged:(v){if(v!=null)update(()=>_difficulty=v);}),
-        Text(_tr('Test lokalny – przeciwnik jest botem.','Local test – opponent is a bot.')),
-      ]))),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(_tr('Anuluj','Cancel'))),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(_tr('Gotowy','Ready')))]
-    )));
+    final ready=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(context,update)=>Dialog(
+      backgroundColor:Colors.transparent,child:ArenaPanel(child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text(_tr('TWÓJ ZESTAW','YOUR DECK'),style:const TextStyle(color:arenaGold,fontSize:20,fontWeight:FontWeight.w900)),
+        const SizedBox(height:10),
+        Row(children:[for(var i=0;i<3;i++) Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:2),child:ArenaButton(
+          label:'${i+1}',gold:_loadout.active==i,onTap:(){_loadout.select(i);update((){});}))) ]),
+        const SizedBox(height:8),
+        ArenaDeckPreview(deck:_loadout.deck,polish:_polish,height:82),
+        const Divider(color:Color(0x668d754f),height:22),
+        Text(_tr('POZIOM BOTA','BOT DIFFICULTY'),style:const TextStyle(color:arenaGold,fontWeight:FontWeight.bold,fontSize:12)),
+        const SizedBox(height:7),
+        for(final d in ArenaDifficulty.values)
+          Padding(padding:const EdgeInsets.only(bottom:5),child:ArenaButton(label:switch(d){
+            ArenaDifficulty.easy=>_tr('Łatwy','Easy'),
+            ArenaDifficulty.normal=>_tr('Normalny','Normal'),
+            ArenaDifficulty.hard=>_tr('Trudny','Hard'),
+          },gold:_difficulty==d,onTap:()=>update(()=>_difficulty=d))),
+        const SizedBox(height:10),
+        ArenaButton(label:_tr('GOTOWY','READY'),gold:true,height:52,icon:Icons.play_arrow,onTap:()=>Navigator.pop(ctx,true)),
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(_tr('Anuluj','Cancel'),style:const TextStyle(color:Colors.white70))),
+      ]))))));
     if(ready!=true||!mounted)return;
     await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>ArenaMatchScreen(deck:_loadout.deck,difficulty:_difficulty)));
   }

@@ -30,28 +30,74 @@ class ArenaItemView extends StatelessWidget{
   final ArenaItem item;final bool polish,mini,enabled,used,selected,collection;final VoidCallback? onTap;
   @override Widget build(BuildContext context){
     final frame=collection?'collection_card':mini?'ability_mini_slot':item.isPower?'power_slot':'ability_card';
-    return Tooltip(message:'${item.label(polish)} — ${item.description(polish)}',child:GestureDetector(onTap:onTap,child:AnimatedContainer(
-      duration:const Duration(milliseconds:180),constraints:mini?const BoxConstraints(maxWidth:30,maxHeight:30):null,
-      decoration:BoxDecoration(borderRadius:BorderRadius.circular(9),border:selected?Border.all(color:Colors.cyanAccent,width:2):null,
-        boxShadow:selected?const [BoxShadow(color:Colors.cyanAccent,blurRadius:7)]:null),
-      child:Opacity(opacity: used ? 0.32 : enabled ? 1.0 : 0.53,child:Stack(fit:StackFit.passthrough,alignment:Alignment.center,children:[
-        Positioned.fill(child:ArenaFrame(name:frame)),
-        Padding(padding:EdgeInsets.all(mini?3:5),child:Column(mainAxisSize:MainAxisSize.min,children:[
-          Flexible(child:Image.asset(item.asset,fit:BoxFit.contain,width:mini?23:56,height:mini?23:43)),
-          if(!mini) FittedBox(fit:BoxFit.scaleDown,child:Text(item.isPower?(used?'0/1':'1/1'):'◆ ${item.cost}',
-            style:TextStyle(color:item.isPower?arenaGold:Colors.cyanAccent,fontWeight:FontWeight.bold,fontSize:11))),
-          if(collection) Text(item.label(polish),textAlign:TextAlign.center,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:11))
-        ])),
-      ]))
-    )));
+    return Tooltip(message:'${item.label(polish)} — ${item.description(polish)}',child:GestureDetector(
+      behavior:HitTestBehavior.opaque,onTap:onTap,child:LayoutBuilder(builder:(context,c){
+        final h=c.maxHeight.isFinite?c.maxHeight:(mini?29.0:collection?142.0:item.isPower?54.0:76.0);
+        final w=c.maxWidth.isFinite?c.maxWidth:h*.82;
+        final maxW=mini?h:item.isPower&&!collection?h*.94:h*.76;
+        final cardW=w<maxW?w:maxW;
+        final cardH=cardW<maxW?h*cardW/maxW:h;
+        return Center(child:SizedBox(width:cardW,height:cardH,child:Stack(fit:StackFit.expand,children:[
+          Opacity(opacity: used ? 0.38 : enabled ? 1.0 : 0.64,child:Stack(fit:StackFit.expand,children:[
+            ArenaFrame(name:frame),
+            Positioned(left:cardW*.15,right:cardW*.15,top:cardH*(mini ? 0.13:.10),bottom:cardH*(mini ? 0.13:collection ? 0.34:.27),
+              child:Image.asset(item.asset,fit:BoxFit.contain)),
+            if(!mini) Positioned(left:cardW*.12,right:cardW*.12,bottom:cardH*(collection ? 0.20:.10),height:cardH*.17,
+              child:Center(child:FittedBox(fit:BoxFit.scaleDown,child:Container(
+                padding:const EdgeInsets.symmetric(horizontal:5,vertical:1),
+                decoration:BoxDecoration(color:const Color(0xee171228),borderRadius:BorderRadius.circular(9),border:Border.all(color:item.isPower?arenaGold:const Color(0xff56b6ce),width:.7)),
+                child:Row(mainAxisSize:MainAxisSize.min,children:[
+                  if(!item.isPower) Image.asset(arenaEnergyAsset,width:13,height:13),
+                  Text(item.isPower?(used?'0/1':'1/1'):'${item.cost}',style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w900)),
+                ]))))),
+            if(collection) Positioned(left:cardW*.10,right:cardW*.10,bottom:cardH*.045,height:cardH*.15,
+              child:Center(child:FittedBox(fit:BoxFit.scaleDown,child:Text(item.label(polish),maxLines:1,
+                style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.bold,shadows:[Shadow(color:Colors.black,blurRadius:3)]))))),
+          ])),
+          if(selected) Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
+            borderRadius:BorderRadius.circular(10),border:Border.all(color:Colors.cyanAccent,width:2))))),
+          if(selected&&collection) const Positioned(top:2,right:2,child:Icon(Icons.check_circle,color:Colors.cyanAccent,size:17)),
+          if(used) const Center(child:Icon(Icons.check_circle_outline,color:Colors.white70,size:19)),
+        ])));
+      })));
   }
 }
 
-Future<void> showArenaItem(BuildContext context,ArenaItem item,bool polish)=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
-  title:Text(item.label(polish)),content:Column(mainAxisSize:MainAxisSize.min,children:[
-    Image.asset(item.asset,width:100,height:100),
-    Text(item.description(polish)),
+Future<void> showArenaItem(BuildContext context,ArenaItem item,bool polish)=>showDialog<void>(context:context,builder:(ctx)=>Dialog(
+  backgroundColor:Colors.transparent,child:ArenaPanel(child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+    Text(item.label(polish),textAlign:TextAlign.center,style:const TextStyle(color:arenaGold,fontSize:21,fontWeight:FontWeight.w900)),
     const SizedBox(height:8),
-    Text(item.isPower?(polish?'1 użycie na mecz':'1 use per match'):'${item.cost} ${polish?'energii':'energy'}'),
-    Text(polish?'Dostępna w Classic V1':'Available in Classic V1'),
-  ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(polish?'Zamknij':'Close'))]));
+    SizedBox(width:126,height:152,child:ArenaItemView(item:item,polish:polish)),
+    const SizedBox(height:10),
+    Text(item.description(polish),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:15)),
+    const SizedBox(height:8),
+    Text(item.isPower?(polish?'1 użycie na mecz':'1 use per match'):'${item.cost} ${polish?'energii':'energy'}',
+      style:const TextStyle(color:Colors.cyanAccent,fontWeight:FontWeight.w800)),
+    const SizedBox(height:5),
+    Text(polish?'Dostępna w trybie Classic':'Available in Classic mode',style:const TextStyle(color:Colors.white70,fontSize:12)),
+    const SizedBox(height:15),
+    ArenaButton(label:polish?'Zamknij':'Close',gold:true,onTap:()=>Navigator.pop(ctx)),
+  ])))));
+
+class ArenaPanel extends StatelessWidget {
+  const ArenaPanel({super.key,required this.child,this.active=false,this.padding=const EdgeInsets.all(12)});
+  final Widget child;final bool active;final EdgeInsets padding;
+  @override Widget build(BuildContext context)=>Container(padding:padding,decoration:BoxDecoration(
+    gradient:const LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Color(0xe83e2c58),Color(0xf219142f)]),
+    border:Border.all(color:active?const Color(0xff78ddeb):const Color(0xffae874b),width:active?1.8:1.2),
+    borderRadius:BorderRadius.circular(16),boxShadow:const [BoxShadow(color:Colors.black45,blurRadius:8,offset:Offset(0,4))]),child:child);
+}
+
+class ArenaButton extends StatelessWidget {
+  const ArenaButton({super.key,required this.label,required this.onTap,this.gold=false,this.icon,this.height=44});
+  final String label;final VoidCallback? onTap;final bool gold;final IconData? icon;final double height;
+  @override Widget build(BuildContext context)=>Opacity(opacity: onTap==null ? 0.55 : 1.0,child:Material(
+    color:Colors.transparent,child:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(12),child:Ink(
+      height:height,decoration:BoxDecoration(borderRadius:BorderRadius.circular(12),
+        gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:gold?[const Color(0xffffdf8c),const Color(0xffbc7c30)]:[const Color(0xff594578),const Color(0xff291c43)]),
+        border:Border.all(color:gold?const Color(0xffffe8b3):arenaGold,width:1.2)),
+      child:Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Center(child:FittedBox(fit:BoxFit.scaleDown,child:Row(mainAxisSize:MainAxisSize.min,children:[
+        if(icon!=null)...[Icon(icon,color:gold?const Color(0xff39200d):arenaGold,size:19),const SizedBox(width:5)],
+        Text(label,style:TextStyle(color:gold?const Color(0xff39200d):Colors.white,fontSize:gold?19:14,fontWeight:FontWeight.w900)),
+      ]))))))));
+}

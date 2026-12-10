@@ -30,11 +30,25 @@ class ArenaLoadout extends ChangeNotifier {
 }
 
 class ArenaDeckPreview extends StatelessWidget{
-  const ArenaDeckPreview({super.key,required this.deck,required this.polish});
-  final ArenaDeck deck; final bool polish;
+  const ArenaDeckPreview({super.key,required this.deck,required this.polish,this.height=72});
+  final ArenaDeck deck; final bool polish;final double height;
   @override Widget build(BuildContext context)=>Row(children:[
-    for(final item in deck.items) Expanded(child:Padding(padding:const EdgeInsets.all(2),
-      child:SizedBox(height:65,child:ArenaItemView(item:item,polish:polish,onTap:()=>showArenaItem(context,item,polish)))))
+    for(final item in deck.abilities) Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:2),
+      child:SizedBox(height:height,child:ArenaItemView(item:item,polish:polish,onTap:()=>showArenaItem(context,item,polish))))),
+    Container(height:height*.7,width:1,margin:const EdgeInsets.symmetric(horizontal:4),color:arenaGold.withValues(alpha:.5)),
+    for(final item in deck.powers) Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:2),
+      child:SizedBox(height:height*.76,child:ArenaItemView(item:item,polish:polish,onTap:()=>showArenaItem(context,item,polish)))))
+  ]);
+}
+
+class _CollectionBackdrop extends StatelessWidget{
+  const _CollectionBackdrop({required this.child});
+  final Widget child;
+  @override Widget build(BuildContext context)=>Stack(fit:StackFit.expand,children:[
+    Image.asset('assets/ui/arena_lobby_background_v1.png',fit:BoxFit.cover),
+    const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+      colors:[Color(0x80191132),Color(0xe41b1632),Color(0xf0121025)]))),
+    child
   ]);
 }
 
@@ -45,34 +59,66 @@ class ArenaCollectionScreen extends StatefulWidget {
 }
 
 class _ArenaCollectionScreenState extends State<ArenaCollectionScreen>{
-  int tab=2;
+  int tab=0;
   bool get polish=>Localizations.localeOf(context).languageCode=='pl';
   String tr(String pl,String en)=>polish?pl:en;
+  Widget tabs()=>Row(children:[
+    for(final entry in [tr('Moce','Abilities'),tr('Powery','Powers'),tr('Zestawy','Decks')].asMap().entries)
+      Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:2),child:ArenaButton(label:entry.value,
+        gold:tab==entry.key,height:43,onTap:()=>setState(()=>tab=entry.key))))
+  ]);
+
+  Widget deckCard(int index){
+    final active=widget.loadout.active==index;
+    return Padding(padding:const EdgeInsets.only(bottom:12),child:ArenaPanel(active:active,child:Column(children:[
+      Row(children:[
+        Expanded(child:Text('${tr('ZESTAW','DECK')} ${index+1}',style:const TextStyle(color:arenaGold,fontSize:17,fontWeight:FontWeight.w900))),
+        if(active) Text(tr('AKTYWNY','ACTIVE'),style:const TextStyle(color:Colors.cyanAccent,fontSize:11,fontWeight:FontWeight.bold)),
+      ]),
+      const SizedBox(height:7),
+      ArenaDeckPreview(deck:widget.loadout.decks[index],polish:polish,height:83),
+      const SizedBox(height:8),
+      Row(children:[
+        Expanded(child:ArenaButton(label:tr('Edytuj','Edit'),icon:Icons.edit_outlined,onTap:()=>edit(index))),
+        const SizedBox(width:8),
+        Expanded(child:ArenaButton(label:active?tr('Wybrany','Selected'):tr('Wybierz','Select'),gold:!active,
+          icon:active?Icons.check:Icons.check_circle_outline,onTap:active?null:()=>widget.loadout.select(index))),
+      ])
+    ])));
+  }
+
   @override Widget build(BuildContext context)=>AnimatedBuilder(animation:widget.loadout,builder:(context,_){
-    final body=SafeArea(child:Column(children:[
-      Padding(padding:const EdgeInsets.fromLTRB(12,10,12,4),child:Text(tr('Kolekcja','Collection'),style:const TextStyle(color:arenaGold,fontSize:23,fontWeight:FontWeight.bold))),
-      Padding(padding:const EdgeInsets.all(8),child:Row(children:[
-        for(final entry in [tr('Moce','Abilities'),tr('Powery','Powers'),tr('Zestawy','Decks')].asMap().entries)
-          Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:2),child:ChoiceChip(label:Text(entry.value),selected:tab==entry.key,onSelected:(_)=>setState(()=>tab=entry.key))))
-      ])),
-      Expanded(child:tab==2?ListView(padding:EdgeInsets.fromLTRB(12,12,12,widget.embedded?110:12),children:[
-        for(var i=0;i<3;i++) Card(color:arenaPurple,child:Padding(padding:const EdgeInsets.all(10),child:Column(children:[
-          Row(children:[Expanded(child:Text('${tr('Zestaw','Deck')} ${i+1}',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),
-            if(widget.loadout.active==i) const Icon(Icons.check_circle,color:Colors.cyanAccent),
-            TextButton(onPressed:()=>edit(i),child:Text(tr('Edytuj','Edit'))),
-          ]),
-          ArenaDeckPreview(deck:widget.loadout.decks[i],polish:polish),
-          FilledButton(onPressed:widget.loadout.active==i?null:()=>widget.loadout.select(i),child:Text(widget.loadout.active==i?tr('Aktywny','Active'):tr('Wybierz','Select')))
-        ])))
-      ]):GridView.count(crossAxisCount:3,childAspectRatio:.74,padding:EdgeInsets.fromLTRB(12,12,12,widget.embedded?110:12),crossAxisSpacing:8,mainAxisSpacing:8,children:[
-        for(final item in ArenaItem.values.where((i)=>i.isPower==(tab==1))) ArenaItemView(item:item,polish:polish,collection:true,onTap:()=>showArenaItem(context,item,polish))
-      ]))
-    ]));
-    return widget.embedded?ColoredBox(color:const Color(0xff171228),child:body):Scaffold(backgroundColor:const Color(0xff171228),appBar:AppBar(title:Text(tr('Classic','Classic'))),body:body);
+    final bottom=widget.embedded?112.0:16.0;
+    final items=ArenaItem.values.where((i)=>i.isPower==(tab==1)).toList();
+    final body=_CollectionBackdrop(child:SafeArea(child:Column(children:[
+      const SizedBox(height:14),
+      Text(tr('KOLEKCJA','COLLECTION'),style:const TextStyle(color:arenaGold,fontSize:26,fontWeight:FontWeight.w900,letterSpacing:2,shadows:[Shadow(color:Colors.black,blurRadius:6)])),
+      const SizedBox(height:12),
+      Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:tabs()),
+      const SizedBox(height:12),
+      Expanded(child:tab==2?
+        ListView(padding:EdgeInsets.fromLTRB(13,0,13,bottom),children:[for(var i=0;i<3;i++)deckCard(i)]):
+        ListView(padding:EdgeInsets.fromLTRB(13,0,13,bottom),children:[
+          ArenaPanel(padding:const EdgeInsets.symmetric(horizontal:12,vertical:9),child:Row(children:[
+            Expanded(child:Text(tab==0?tr('Odblokowane moce','Unlocked abilities'):tr('Odblokowane powery','Unlocked powers'),
+              style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold))),
+            Text('${items.length}/${items.length}',style:const TextStyle(color:arenaGold,fontWeight:FontWeight.w900)),
+          ])),
+          const SizedBox(height:12),
+          GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:3,
+            childAspectRatio:.72,crossAxisSpacing:7,mainAxisSpacing:12,children:[
+              for(final item in items) ArenaItemView(item:item,polish:polish,collection:true,onTap:()=>showArenaItem(context,item,polish))
+            ]),
+          const SizedBox(height:12),
+          Text(tr('Wybierz kartę, aby poznać jej działanie.','Tap a card to learn how it works.'),
+            textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70,fontSize:12)),
+        ]))
+    ])));
+    return widget.embedded?body:Scaffold(backgroundColor:const Color(0xff171228),appBar:AppBar(backgroundColor:const Color(0xff211733),foregroundColor:arenaGold),body:body);
   });
   Future<void> edit(int index)async{
     final deck=await Navigator.push<ArenaDeck>(context,MaterialPageRoute(builder:(_)=>_DeckEditor(deck:widget.loadout.decks[index])));
-    if(deck!=null)await widget.loadout.save(index,deck);
+    if(deck!=null&&mounted)await widget.loadout.save(index,deck);
   }
 }
 class _DeckEditor extends StatefulWidget{
@@ -86,16 +132,48 @@ class _DeckEditorState extends State<_DeckEditor>{
   String tr(String pl,String en)=>polish?pl:en;
   void toggle(ArenaItem item){
     final list=item.isPower?powers:abilities;final limit=item.isPower?2:3;
-    setState((){if(list.contains(item)){list.remove(item);}else if(list.length<limit){list.add(item);}else{ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Usuń najpierw jeden element','Remove an item first'))));}});
+    if(list.contains(item)){setState(()=>list.remove(item));return;}
+    if(list.length<limit){setState(()=>list.add(item));return;}
+    showDialog<ArenaItem>(context:context,builder:(ctx)=>SimpleDialog(backgroundColor:const Color(0xff251a40),
+      title:Text(tr('Którą kartę wymienić?','Replace which card?'),style:const TextStyle(color:arenaGold)),
+      children:[for(final old in list) SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,old),
+        child:Row(children:[Image.asset(old.asset,width:36,height:36),const SizedBox(width:9),
+          Expanded(child:Text(old.label(polish),style:const TextStyle(color:Colors.white)))]))])).then((old){
+      if(old!=null&&mounted&&list.contains(old)&&!list.contains(item))setState(()=>list[list.indexOf(old)]=item);
+    });
   }
-  Widget section(bool power)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text(power?'${tr('Powery','Powers')} ${powers.length}/2':'${tr('Moce','Abilities')} ${abilities.length}/3',style:const TextStyle(color:arenaGold,fontSize:18,fontWeight:FontWeight.bold)),
-    const SizedBox(height:8),
-    GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:3,childAspectRatio:.86,mainAxisSpacing:8,crossAxisSpacing:8,children:[
-      for(final item in ArenaItem.values.where((x)=>x.isPower==power)) ArenaItemView(item:item,polish:polish,collection:true,selected:(power?powers:abilities).contains(item),onTap:()=>toggle(item))
-    ])
-  ]);
-  @override Widget build(BuildContext context)=>Scaffold(backgroundColor:const Color(0xff171228),appBar:AppBar(title:Text(tr('Edytuj zestaw','Edit deck'))),
-    body:ListView(padding:const EdgeInsets.all(12),children:[section(false),const SizedBox(height:16),section(true),const SizedBox(height:12)]),
-    bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:abilities.length==3&&powers.length==2?()=>Navigator.pop(context,ArenaDeck(abilities,powers)):null,child:Text(tr('Zapisz zestaw','Save deck'))))));
+
+  Widget section(bool power){
+    final list=power?powers:abilities;
+    return ArenaPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[Expanded(child:Text(power?tr('POWERY','POWERS'):tr('MOCE','ABILITIES'),style:const TextStyle(color:arenaGold,fontSize:16,fontWeight:FontWeight.w900))),
+        Text('${list.length}/${power?2:3}',style:TextStyle(color:list.length==(power?2:3)?Colors.cyanAccent:Colors.white70,fontWeight:FontWeight.bold))]),
+      const SizedBox(height:8),
+      SizedBox(height:76,child:Row(children:[
+        for(var i=0;i<(power?2:3);i++)
+          Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:i<list.length?
+            ArenaItemView(item:list[i],polish:polish,onTap:()=>toggle(list[i])):
+            Center(child:Container(width:48,height:62,decoration:BoxDecoration(color:const Color(0x88171128),
+              border:Border.all(color:arenaGold.withValues(alpha:.5)),borderRadius:BorderRadius.circular(9)),child:const Icon(Icons.add,color:arenaGold)))))
+      ])),
+      const SizedBox(height:10),
+      const Divider(color:Color(0x558a7250)),
+      Text(tr('Dostępne karty','Available cards'),style:const TextStyle(color:Colors.white70,fontSize:12)),
+      const SizedBox(height:8),
+      GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:3,childAspectRatio:.73,mainAxisSpacing:9,crossAxisSpacing:6,children:[
+        for(final item in ArenaItem.values.where((x)=>x.isPower==power))
+          ArenaItemView(item:item,polish:polish,collection:true,selected:list.contains(item),onTap:()=>toggle(item))
+      ])
+    ]));
+  }
+  @override Widget build(BuildContext context)=>Scaffold(backgroundColor:const Color(0xff171228),
+    appBar:AppBar(backgroundColor:const Color(0xff211733),foregroundColor:arenaGold,title:Text(tr('Edytuj zestaw','Edit deck'))),
+    body:_CollectionBackdrop(child:ListView(padding:const EdgeInsets.all(12),children:[
+      Text(tr('Dotknij karty, aby dodać, usunąć lub wymienić wyposażenie.','Tap a card to add, remove or replace equipment.'),
+        style:const TextStyle(color:Colors.white70,fontSize:12),textAlign:TextAlign.center),
+      const SizedBox(height:12),section(false),const SizedBox(height:14),section(true)
+    ])),
+    bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:ArenaButton(gold:true,height:52,
+      onTap:abilities.length==3&&powers.length==2?()=>Navigator.pop(context,ArenaDeck(abilities,powers)):null,
+      label:tr('ZAPISZ ZESTAW','SAVE DECK')))));
 }

@@ -15,10 +15,19 @@ void main(){
       addTearDown(tester.view.resetPadding);
       await tester.pumpWidget(const MaterialApp(home:ArenaMatchScreen(humanStarts:true)));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds:700));
+      await tester.pump(const Duration(milliseconds:600));
+      expect(find.text('YOUR TURN'),findsWidgets);
+      await tester.pump(const Duration(milliseconds:1000));
       await tester.pump(const Duration(milliseconds:250));
       expect(find.byType(ArenaEnergy),findsNWidgets(2));
+      expect(find.byWidgetPredicate((w)=>w is Image && w.image is AssetImage && (w.image as AssetImage).assetName=='assets/ui/arena_match_hud_v2.png'),findsOneWidget);
       expect(find.byType(ArenaItemView),findsNWidgets(13));
+      final powers=find.byWidgetPredicate((w)=>w is ArenaItemView && w.item.isPower);
+      expect(powers,findsNWidgets(4));
+      for(final element in powers.evaluate()){
+        final rect=tester.getRect(find.byWidget(element.widget));
+        expect(rect.bottom,lessThanOrEqualTo(size.height-32));
+      }
       final board=tester.getRect(find.byType(GameBoardWidget));
       expect(board.width,closeTo(board.height,1));
       expect(board.width,greaterThan(size.width*.72));

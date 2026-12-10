@@ -84,7 +84,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
     botTimer=Timer(Duration(milliseconds: widget.difficulty==ArenaDifficulty.easy?1000:widget.difficulty==ArenaDifficulty.hard?700:850),(){
       if(!mounted||id!=turnId||match.isHumanTurn||!timeValid()) return;
       final action=match.botEquipmentAction();
-      if(action!=null && activate(action.item,action.cells,action.increases)){
+      if(action!=null && _activateEquipment(action.item,action.cells,action.increases)){
         scheduleBot();return;
       }
       final direction=match.bestBotMove();
@@ -103,7 +103,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
     if(match.movesRemaining==0) endTurn();
   }
 
-  bool activate(ArenaItem item,List<int> cells,List<bool> inc){
+  bool _activateEquipment(ArenaItem item,List<int> cells,List<bool> inc){
     if(!timeValid()) return false;
     final before=match.activeScore;
     if(!match.activate(item,cells:cells,increases:inc)) return false;
@@ -122,7 +122,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
   void choose(ArenaItem item){
     if(!inputAllowed||!timeValid()||!match.available(item))return;
     if(selected==item){setState(clearSelection);return;}
-    if(item.targetCount==0){activate(item,[],[]);return;}
+    if(item.targetCount==0){_activateEquipment(item,[],[]);return;}
     setState((){clearSelection();selected=item;});
   }
 
@@ -134,7 +134,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
     if(!match.validTarget(item,targets,cell,increase:increase))return;
     setState((){targets.add(cell);if(item==ArenaItem.transmutation) increases.add(increase);});
     if(targets.length==item.targetCount){
-      final applied=activate(item,List.of(targets),List.of(increases));
+      final applied=_activateEquipment(item,List.of(targets),List.of(increases));
       if(!applied&&mounted)setState(clearSelection);
     }
   }

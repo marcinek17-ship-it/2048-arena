@@ -1,0 +1,50 @@
+# Asset licenses
+# Uzupelniaj pola po pobraniu pliku.
+
+assets/arena_ui/timer_fill.png
+assets/arena_ui/timer_track.png
+assets/arena_ui/button_blue.png
+assets/arena_ui/button_grey.png
+Source: https://kenney.nl/assets/ui-pack-sci-fi
+Author: Kenney
+License: CC0 1.0 (see asset_proofs/License.txt)
+
+assets/sounds/button_click.ogg
+Source:
+Author:
+License:
+
+assets/sounds/move.mp3
+Source:
+Author:
+License:
+
+assets/sounds/win.wav
+Source:
+Author:
+License:
+
+assets/sounds/lose.mp3
+Source:
+Author:
+License:
+
+assets/sounds/buy.wav
+Source:
+Author:
+License:
+
+assets/sounds/collect.wav
+Source:
+Author:
+License:
+
+assets/sounds/bomb.wav
+Source:
+Author:
+License:
+
+assets/sounds/spinning.ogg
+Source:
+Author:
+License:

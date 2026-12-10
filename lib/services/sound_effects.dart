@@ -72,6 +72,9 @@ class SoundEffects {
     await _playAsset(_collectAsset, 'collect');
   }
 
+  static Future<void> playArenaWin() => _playAsset('assets/sounds/win.wav', 'arena win');
+  static Future<void> playArenaLose() => _playAsset('assets/sounds/lose.mp3', 'arena lose');
+
   static Future<void> playBomb() async {
     await _playAsset(_bombAsset, 'bomb');
   }

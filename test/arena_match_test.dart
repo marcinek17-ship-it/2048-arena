@@ -54,6 +54,7 @@ void main() {
     final match = ArenaMatch(humanStarts: false, random: Random(2));
 
     expect(match.isHumanTurn, isFalse);
+    match.playerScore=4;
     for (var round = 1; round <= ArenaMatch.roundsPerMatch; round++) {
       match.endTurn();
       expect(match.isHumanTurn, isTrue);
@@ -77,6 +78,151 @@ void main() {
     expect(match.movesRemaining, 0);
     expect(match.move('left').moved, isFalse);
   });
+  test('Natural merges generate individual energy, not score-based energy', () {
+    final m = ArenaMatch(humanStarts: true, random: Random(4));
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[2,2,4,4,0,0,0];
+    final r=m.move('left');
+    expect(r.merges,2); expect(r.scoreDelta,12);
+    expect(m.energy[ArenaParticipant.player],2);
+    expect(m.energy[ArenaParticipant.bot],0);
+    m.endTurn();
+    expect(m.activeEnergy,0);
+    m.endTurn();
+    expect(m.activeEnergy,2);
+  });
+
+  test('Extra moves can stack, cost energy immediately, and expire at turn end', () {
+    final m=ArenaMatch(humanStarts:true,random:Random(5));
+    m.energy[ArenaParticipant.player]=36;
+    expect(m.activate(ArenaItem.extraMove),isTrue);
+    expect(m.activate(ArenaItem.extraMove),isTrue);
+    expect(m.activate(ArenaItem.extraMove),isFalse);
+    expect(m.movesRemaining,5);expect(m.activeEnergy,0);
+    m.endTurn();expect(m.movesRemaining,3);
+  });
+
+  test('Explosion validates first, clears a 3x3 area and awards no points', () {
+    final m=ArenaMatch(humanStarts:true);
+    m.board=List.generate(7,(_)=>List.filled(7,8));
+    m.energy[ArenaParticipant.player]=20;
+    expect(m.activate(ArenaItem.explosion,cells:[49]),isFalse);
+    expect(m.activeEnergy,20);
+    expect(m.activate(ArenaItem.explosion,cells:[24]),isTrue);
+    expect(m.board.expand((r)=>r).where((v)=>v==0),hasLength(9));
+    expect(m.activeEnergy,0);expect(m.playerScore,0);expect(m.movesRemaining,3);
+  });
+
+  test('Fusion requires two different valid pairs and gives points but no energy', () {
+    final m=ArenaMatch(humanStarts:true);
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[4,4,8,8,0,0,0];
+    m.energy[ArenaParticipant.player]=24;
+    expect(m.activate(ArenaItem.fusion,cells:[0,1,1,2]),isFalse);
+    expect(m.activate(ArenaItem.fusion,cells:[0,1]),isFalse);
+    expect(m.activeEnergy,24);
+    expect(m.activate(ArenaItem.fusion,cells:[0,1,2,3]),isTrue);
+    expect(m.board[0], [0,8,0,16,0,0,0]);
+    expect(m.playerScore,24);expect(m.activeEnergy,0);
+  });
+
+  test('Overcharge stacks and applies only to the next valid swipe', () {
+    final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(1));
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[8,8,0,0,0,0,0];
+    m.energy[ArenaParticipant.player]=44;
+    expect(m.activate(ArenaItem.overcharge),isTrue);
+    expect(m.activate(ArenaItem.overcharge),isTrue);
+    final r=m.move('left');
+    expect(r.scoreDelta,32);expect(m.activeEnergy,1);
+    expect(m.overcharges[ArenaParticipant.player],0);
+  });
+
+  test('Reactor only charges for four distinct empty cells', () {
+    final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(1));
+    m.board=List.generate(7,(_)=>List.filled(7,0));m.board[0][0]=2;
+    m.energy[ArenaParticipant.player]=26;
+    expect(m.activate(ArenaItem.reactor,cells:[0,1,2,3]),isFalse);
+    expect(m.activate(ArenaItem.reactor,cells:[1,1,2,3]),isFalse);
+    expect(m.activeEnergy,26);
+    expect(m.activate(ArenaItem.reactor,cells:[1,2,3,4]),isTrue);
+    expect(m.board[0],[2,8,8,8,8,0,0]);expect(m.playerScore,0);
+  });
+
+  test('Transmutation validates all directions atomically', () {
+    final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(2));
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[2,4,16,32,0,0,0];
+    m.energy[ArenaParticipant.player]=28;
+    expect(m.activate(ArenaItem.transmutation,cells:[0,1,3],increases:[false,true,true]),isFalse);
+    expect(m.activeEnergy,28);expect(m.board[0],[2,4,16,32,0,0,0]);
+    expect(m.activate(ArenaItem.transmutation,cells:[0,1,2],increases:[true,false,true]),isTrue);
+    expect(m.board[0],[4,2,32,32,0,0,0]);
+    expect(m.playerScore,0);expect(m.activeEnergy,0);
+  });
+
+  test('Each free power is usable once, independently for each participant', () {
+    final m=ArenaMatch(humanStarts:true,botDeck:ArenaDeck.standard());
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[2,4,8,16,0,0,0];
+    expect(m.activate(ArenaItem.hammer,cells:[4]),isFalse);
+    expect(m.activate(ArenaItem.hammer,cells:[0]),isTrue);
+    expect(m.activate(ArenaItem.hammer,cells:[1]),isFalse);
+    expect(m.activate(ArenaItem.swap,cells:[1,2]),isTrue);
+    expect(m.board[0],[0,8,4,16,0,0,0]);expect(m.movesRemaining,3);
+    m.endTurn();
+    expect(m.available(ArenaItem.hammer),isTrue);
+  });
+
+  test('Relocate and reduce work and do not spend a normal move', () {
+    final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck(
+      ArenaDeck.standard().abilities,[ArenaItem.relocate,ArenaItem.reduce]));
+    m.board=List.generate(7,(_)=>List.filled(7,0));m.board[0][0]=8;m.board[0][1]=2;
+    expect(m.activate(ArenaItem.relocate,cells:[0,1]),isFalse);
+    expect(m.activate(ArenaItem.relocate,cells:[0,2]),isTrue);
+    expect(m.activate(ArenaItem.reduce,cells:[1]),isFalse);
+    expect(m.activate(ArenaItem.reduce,cells:[2]),isTrue);
+    expect(m.board[0],[0,2,4,0,0,0,0]);
+    expect(m.movesRemaining,3);expect(m.activeEnergy,0);
+  });
+
+  test('Ties start overtime; both participants get a turn before result', () {
+    final m=ArenaMatch(humanStarts:true);
+    m.round=10;m.playerScore=100;m.botScore=100;
+    m.energy[ArenaParticipant.player]=27;
+    m.endTurn();m.endTurn();
+    expect(m.matchFinished,isFalse);expect(m.round,11);expect(m.activeEnergy,27);
+    m.playerScore=104;m.endTurn();expect(m.matchFinished,isFalse);
+    m.endTurn();expect(m.matchFinished,isTrue);
+  });
+
+  test('No equipment after last movement or forfeit; deck persistence validates', () {
+    final m=ArenaMatch(humanStarts:true);
+    m.energy[ArenaParticipant.player]=100;m.movesRemaining=0;
+    expect(m.activate(ArenaItem.extraMove),isFalse);
+    expect(m.activate(ArenaItem.hammer,cells:[0]),isFalse);
+    expect(ArenaDeck.decode(ArenaDeck.preset(1).encode(),0).items,ArenaDeck.preset(1).items);
+    expect(ArenaDeck.decode('invalid',2).items,ArenaDeck.preset(2).items);
+  });
+
+  for(final level in ArenaDifficulty.values) {
+    test('Bot plays legal actions across a seeded match: ${level.name}', () {
+      final m=ArenaMatch(humanStarts:false,random:Random(11),difficulty:level,botDeck:ArenaDeck.preset(2));
+      for(var turn=0;turn<24&&!m.matchFinished;turn++){
+        var actions=0;
+        while(m.movesRemaining>0&&actions++<35){
+          final a=m.botEquipmentAction();
+          if(a!=null){expect(m.activate(a.item,cells:a.cells,increases:a.increases),isTrue);continue;}
+          final direction=m.bestBotMove();
+          if(direction==null)break;
+          expect(m.move(direction).moved,isTrue);
+        }
+        expect(m.activeEnergy,greaterThanOrEqualTo(0));
+        m.endTurn();
+      }
+    });
+  }
+
 }
 
 class _HighRollRandom implements Random {

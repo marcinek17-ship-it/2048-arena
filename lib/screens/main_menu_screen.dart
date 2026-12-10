@@ -14,6 +14,10 @@ import '../main.dart'; // Dla AppRoutes
 import '../localization/app_localizations.dart';
 import 'missions_screen.dart';
 import 'shop_screen.dart';
+import 'arena_collection_screen.dart';
+import 'arena_match_screen.dart';
+import '../services/arena_equipment.dart';
+import '../widgets/arena_equipment_widgets.dart';
 
 const _lobbySky = Color(0xFF5AD8FF);
 const _lobbyGold = Color(0xFFFFC947);
@@ -43,12 +47,19 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
 
   bool _guideCheckStarted = false;
   late final PageController _pageController;
-  int _currentTab = 1;
+  int _currentTab = 2;
+  final ArenaLoadout _loadout=ArenaLoadout();
+  ArenaDifficulty _difficulty=ArenaDifficulty.normal;
+  bool get _polish=>Localizations.localeOf(context).languageCode=='pl';
+  String _tr(String pl,String en)=>_polish?pl:en;
+  void _refreshDeck(){if(mounted)setState((){});}
 
   @override
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: _currentTab);
+    _loadout.addListener(_refreshDeck);
+    _loadout.load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showFirstLaunchGuideIfNeeded();
     });
@@ -57,6 +68,8 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
   @override
   void dispose() {
     _pageController.dispose();
+    _loadout.removeListener(_refreshDeck);
+    _loadout.dispose();
     super.dispose();
   }
 
@@ -91,6 +104,7 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           onPageChanged: (index) => setState(() => _currentTab = index),
           children: [
             const SafeArea(child: ShopScreen(embedded: true)),
+            ArenaCollectionScreen(loadout:_loadout,embedded:true),
             _buildPlayLobby(context),
             _buildOfflineLobby(context),
           ],
@@ -134,19 +148,20 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
                     selected: _currentTab == 0,
                     onTap: () => _selectTab(0),
                   ),
+                  _buildNavigationItem(icon:Icons.style_outlined,tooltip:_tr('Kolekcja','Collection'),selected:_currentTab==1,onTap:()=>_selectTab(1)),
                   _buildNavigationItem(
                     icon: Icons.play_circle_fill_rounded,
                     iconAsset: _crownIconAsset,
                     tooltip: context.l10n.t('main.play'),
-                    selected: _currentTab == 1,
-                    onTap: () => _selectTab(1),
+                    selected: _currentTab == 2,
+                    onTap: () => _selectTab(2),
                   ),
                   _buildNavigationItem(
                     icon: Icons.grid_view_rounded,
                     iconAsset: _cardsIconAsset,
                     tooltip: context.l10n.t('main.offline'),
-                    selected: _currentTab == 2,
-                    onTap: () => _selectTab(2),
+                    selected: _currentTab == 3,
+                    onTap: () => _selectTab(3),
                   ),
                 ],
               ),
@@ -289,19 +304,53 @@ class _MainMenuScreenState extends State<MainMenuScreen> {
           right: 12,
           child: _buildLobbyTopControls(context),
         ),
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 72),
-            child: _buildModeButton(
-              buttonAsset: _yellowButtonAsset,
-              iconAsset: _crownIconAsset,
-              title: context.l10n.t('main.online'),
-              onPressed: () => Navigator.of(context).pushNamed(AppRoutes.arena),
-            ),
-          ),
-        ),
+        SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(24,62,24,104),child:Center(
+          child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+            Card(color:arenaPurple,child:ListTile(
+              leading:const Icon(Icons.emoji_events,color:arenaGold),title:const Text('CLASSIC',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
+              subtitle:Text(_tr('7×7 • 10 rund • test z botem','7×7 • 10 rounds • bot test'),style:const TextStyle(color:Colors.white70)),
+              trailing:const Icon(Icons.expand_more,color:arenaGold),onTap:_selectMode)),
+            const SizedBox(height:12),
+            Card(color:arenaPurple,child:Padding(padding:const EdgeInsets.all(8),child:Column(children:[
+              Text('${_tr('Aktywny zestaw','Active deck')} ${_loadout.active+1}',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
+              ArenaDeckPreview(deck:_loadout.deck,polish:_polish),
+              TextButton(onPressed:()=>_selectTab(1),child:Text(_tr('Zmień zestaw','Change deck'))),
+            ]))),
+            const SizedBox(height:10),
+            SizedBox(width:double.infinity,child:FilledButton(onPressed:_ready,child:Padding(padding:const EdgeInsets.all(12),child:Text(_tr('GRAJ','PLAY'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:22))))),
+          ])),
+        ))),
       ],
     );
+  }
+
+  Future<void> _selectMode() async {
+    await showDialog<void>(context:context,builder:(ctx)=>SimpleDialog(title:Text(_tr('Wybierz tryb','Choose mode')),children:[
+      SimpleDialogOption(onPressed:()=>Navigator.pop(ctx),child:const ListTile(leading:Icon(Icons.check_circle),title:Text('Classic'))),
+      for(final mode in ['Obstacles','Special Tiles','Frozen','Chaos'])
+        ListTile(enabled:false,leading:const Icon(Icons.lock_outline),title:Text(mode),subtitle:Text(_tr('Wkrótce','Coming soon'))),
+    ]));
+  }
+  Future<void> _ready() async {
+    final ready=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(context,update)=>AlertDialog(
+      title:Text(_tr('Potwierdź zestaw','Confirm deck')),
+      content:SizedBox(width:300,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButton<int>(value:_loadout.active,isExpanded:true,items:[for(var i=0;i<3;i++) DropdownMenuItem(value:i,child:Text('${_tr('Zestaw','Deck')} ${i+1}'))],onChanged:(v){if(v!=null){_loadout.select(v);update((){});}}),
+        ArenaDeckPreview(deck:_loadout.deck,polish:_polish),
+        const SizedBox(height:12),
+        Text(_tr('Poziom bota','Bot difficulty')),
+        DropdownButton<ArenaDifficulty>(value:_difficulty,isExpanded:true,items:[
+          DropdownMenuItem(value:ArenaDifficulty.easy,child:Text(_tr('Łatwy','Easy'))),
+          DropdownMenuItem(value:ArenaDifficulty.normal,child:Text(_tr('Normalny','Normal'))),
+          DropdownMenuItem(value:ArenaDifficulty.hard,child:Text(_tr('Trudny','Hard')))
+        ],onChanged:(v){if(v!=null)update(()=>_difficulty=v);}),
+        Text(_tr('Test lokalny – przeciwnik jest botem.','Local test – opponent is a bot.')),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(_tr('Anuluj','Cancel'))),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(_tr('Gotowy','Ready')))]
+    )));
+    if(ready!=true||!mounted)return;
+    await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>ArenaMatchScreen(deck:_loadout.deck,difficulty:_difficulty)));
   }
 
   Widget _buildOfflineLobby(BuildContext context) {

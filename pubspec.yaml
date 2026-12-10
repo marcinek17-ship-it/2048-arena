@@ -33,6 +33,8 @@ flutter:
 
   assets:
     - assets/arena_ui/
+    - assets/arena_ui/equipment/
+    - assets/arena_ui/frames/
     - assets/moneta.png
     - assets/ramka.png
     - assets/cards_stack_cross.png

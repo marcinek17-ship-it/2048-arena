@@ -1,16 +1,17 @@
 import 'dart:math';
+import 'arena_equipment.dart';
+export 'arena_equipment.dart';
 
 enum ArenaParticipant { player, bot }
 
 class ArenaMoveResult {
   final bool moved;
   final int scoreDelta;
-
-  const ArenaMoveResult({required this.moved, required this.scoreDelta});
+  final int merges;
+  const ArenaMoveResult({required this.moved, required this.scoreDelta, this.merges=0});
 }
 
-/// Local, offline-only match logic for the Arena prototype.
-/// It deliberately does not use missions, coins, saved scores or power-ups.
+/// Local Classic arena engine. Equipment, energy and score are match-scoped.
 class ArenaMatch {
   static const int boardSize = 7;
   static const int initialTiles = 24;
@@ -23,6 +24,16 @@ class ArenaMatch {
   late ArenaParticipant startingParticipant;
   late ArenaParticipant activeParticipant;
 
+  final ArenaDeck playerDeck, botDeck;
+  final ArenaDifficulty difficulty;
+  final Map<ArenaParticipant,int> energy = {for(final p in ArenaParticipant.values) p:0};
+  final Map<ArenaParticipant,int> overcharges = {for(final p in ArenaParticipant.values) p:0};
+  final Map<ArenaParticipant,Set<ArenaItem>> usedPowers = {for(final p in ArenaParticipant.values) p:<ArenaItem>{}};
+  int get activeEnergy => energy[activeParticipant]!;
+  ArenaDeck deck(ArenaParticipant p) => p==ArenaParticipant.player ? playerDeck : botDeck;
+  bool get overtime => round > roundsPerMatch;
+  static const int energyPerMerge=1;
+  static const int fusionMax=32, transmutationMax=32, overchargeCap=80, reactorValue=8;
   int playerScore = 0;
   int botScore = 0;
   int round = 1;
@@ -30,8 +41,10 @@ class ArenaMatch {
   bool matchFinished = false;
   ArenaParticipant? forfeitedBy;
 
-  ArenaMatch({required bool humanStarts, Random? random})
-      : _random = random ?? Random() {
+  ArenaMatch({required bool humanStarts, Random? random, ArenaDeck? playerDeck, ArenaDeck? botDeck,
+      this.difficulty=ArenaDifficulty.normal})
+      : _random = random ?? Random(), playerDeck=playerDeck??ArenaDeck.standard(),
+        botDeck=botDeck??ArenaDeck.preset(1) {
     startingParticipant =
         humanStarts ? ArenaParticipant.player : ArenaParticipant.bot;
     activeParticipant = startingParticipant;
@@ -51,14 +64,13 @@ class ArenaMatch {
     final result = _applyMove(board, direction);
     if (!result.moved) return result;
 
-    if (isHumanTurn) {
-      playerScore += result.scoreDelta;
-    } else {
-      botScore += result.scoreDelta;
-    }
+    final bonus=min(result.scoreDelta~/2,overchargeCap)*overcharges[activeParticipant]!;
+    overcharges[activeParticipant]=0;
+    _score(result.scoreDelta+bonus);
+    energy[activeParticipant]=activeEnergy+result.merges*energyPerMerge;
     _addRandomTile();
     movesRemaining--;
-    return result;
+    return ArenaMoveResult(moved:true,scoreDelta:result.scoreDelta+bonus,merges:result.merges);
   }
 
   /// Ends the current participant's turn. A round is completed after both
@@ -66,6 +78,7 @@ class ArenaMatch {
   void endTurn() {
     if (matchFinished) return;
 
+    overcharges[activeParticipant]=0;
     if (activeParticipant == startingParticipant) {
       activeParticipant = _otherParticipant(activeParticipant);
       movesRemaining = movesPerTurn;
@@ -73,7 +86,7 @@ class ArenaMatch {
       return;
     }
 
-    if (round >= roundsPerMatch) {
+    if (round >= roundsPerMatch && playerScore != botScore) {
       matchFinished = true;
       movesRemaining = 0;
       return;
@@ -92,8 +105,154 @@ class ArenaMatch {
     movesRemaining = 0;
   }
 
+  void _score(int points) {
+    if(isHumanTurn) { playerScore+=points; } else { botScore+=points; }
+  }
+
+  int tile(int cell)=>board[cell~/boardSize][cell%boardSize];
+  void _put(int cell,int value)=>board[cell~/boardSize][cell%boardSize]=value;
+  bool available(ArenaItem item) => !matchFinished && movesRemaining>0 &&
+      deck(activeParticipant).items.contains(item) &&
+      (item.isPower ? !usedPowers[activeParticipant]!.contains(item) : activeEnergy>=item.cost);
+
+  bool validTarget(ArenaItem item,List<int> chosen,int cell,{bool increase=true}) {
+    if(!available(item) || cell<0 || cell>=49 || chosen.contains(cell) || chosen.length>=item.targetCount) return false;
+    final value=tile(cell);
+    switch(item) {
+      case ArenaItem.explosion:
+        return List.generate(49,(i)=>i).any((i)=>tile(i)>0 && (i~/7-cell~/7).abs()<=1 && (i%7-cell%7).abs()<=1);
+      case ArenaItem.hammer: return value>0;
+      case ArenaItem.reduce: return value>2;
+      case ArenaItem.swap: return value>0 && (chosen.isEmpty || value!=tile(chosen.first));
+      case ArenaItem.relocate: return chosen.isEmpty ? value>0 : value==0;
+      case ArenaItem.reactor: return value==0;
+      case ArenaItem.fusion:
+        return value>0 && value<=fusionMax && (chosen.length.isEven || value==tile(chosen.last));
+      case ArenaItem.transmutation: return value>=2 && value<=transmutationMax && (increase ? value<transmutationMax : value>2);
+      default: return false;
+    }
+  }
+
+  /// All targets are validated before mutating the board or charging anything.
+  bool activate(ArenaItem item,{List<int> cells=const [],List<bool> increases=const []}) {
+    if(!available(item)||cells.length!=item.targetCount) return false;
+    if(item==ArenaItem.transmutation && increases.length!=3) return false;
+    for(var i=0;i<cells.length;i++) {
+      if(!validTarget(item,cells.sublist(0,i),cells[i],increase:item==ArenaItem.transmutation?increases[i]:true)) return false;
+    }
+    switch(item) {
+      case ArenaItem.extraMove: movesRemaining++;
+      case ArenaItem.overcharge: overcharges[activeParticipant]=overcharges[activeParticipant]!+1;
+      case ArenaItem.explosion:
+        final c=cells.first;
+        for(var i=0;i<49;i++) {if((i~/7-c~/7).abs()<=1 && (i%7-c%7).abs()<=1) _put(i,0);}
+      case ArenaItem.fusion:
+        for(var i=0;i<4;i+=2) {final value=tile(cells[i])*2; _put(cells[i],0); _put(cells[i+1],value); _score(value);}
+      case ArenaItem.reactor:
+        for(final c in cells) {_put(c,reactorValue);}
+      case ArenaItem.transmutation:
+        for(var i=0;i<3;i++) {_put(cells[i],increases[i]?tile(cells[i])*2:tile(cells[i])~/2);}
+      case ArenaItem.hammer: _put(cells.first,0);
+      case ArenaItem.swap:
+        final a=tile(cells[0]); _put(cells[0],tile(cells[1])); _put(cells[1],a);
+      case ArenaItem.relocate:
+        _put(cells[1],tile(cells[0])); _put(cells[0],0);
+      case ArenaItem.reduce: _put(cells.first,tile(cells.first)~/2);
+    }
+    if(item.isPower) {usedPowers[activeParticipant]!.add(item);}
+    else {energy[activeParticipant]=activeEnergy-item.cost;}
+    return true;
+  }
+
+  static const _directions=['up','left','right','down'];
+  double _future(List<List<int>> grid,int depth) {
+    if(depth<=0) return 0;
+    double best=0;
+    for(final d in _directions) {
+      final copy=grid.map((r)=>List<int>.of(r)).toList();
+      final result=_applyMove(copy,d);
+      if(!result.moved) continue;
+      final v=result.scoreDelta+0.65*_future(copy,depth-1);
+      if(v>best) best=v;
+    }
+    return best;
+  }
+
+  /// Heuristic, never samples the live random generator for future tile spawns.
+  ArenaBotAction? botEquipmentAction() {
+    if(isHumanTurn || matchFinished || movesRemaining<=0) return null;
+    final depth=difficulty==ArenaDifficulty.hard?min(3,movesRemaining):1;
+    final baseline=_future(board,depth);
+    final choices=<ArenaBotAction>[];
+    final occupied=List.generate(49,(i)=>i).where((i)=>tile(i)>0).toList();
+    final empty=List.generate(49,(i)=>i).where((i)=>tile(i)==0).toList();
+    for(final item in botDeck.items.where(available)) {
+      if(item==ArenaItem.extraMove && movesRemaining<=2 && baseline>10) choices.add(ArenaBotAction(item,[],[],baseline*.45-8));
+      if(item==ArenaItem.overcharge && overcharges[activeParticipant]==0 && baseline>50) choices.add(ArenaBotAction(item,[],[],min(baseline*.5,80.0)-12));
+      if(item==ArenaItem.fusion) {
+        final pairs=<int>[];
+        for(final c in occupied) {
+          if(pairs.contains(c)||tile(c)>fusionMax) continue;
+          final matches=occupied.where((i)=>i!=c&&!pairs.contains(i)&&tile(i)==tile(c));
+          final other=matches.isEmpty?null:matches.first;
+          if(other!=null) pairs.addAll([c,other]);
+          if(pairs.length==4) break;
+        }
+        if(pairs.length==4) choices.add(ArenaBotAction(item,pairs,[],(tile(pairs[0])+tile(pairs[2]))*2.0-10));
+      }
+      if(item==ArenaItem.reactor && empty.length>=4) {
+        final sorted=List<int>.of(empty)..sort((a,b)=>_nearEight(b).compareTo(_nearEight(a)));
+        final cells=sorted.take(4).toList();
+        choices.add(ArenaBotAction(item,cells,[],_previewEquipment(item,cells,[],depth)-baseline-10));
+      }
+      if(item==ArenaItem.transmutation) {
+        final cells=occupied.where((c)=>tile(c)<transmutationMax).take(3).toList();
+        if(cells.length==3) choices.add(ArenaBotAction(item,cells,[true,true,true],_previewEquipment(item,cells,[true,true,true],depth)-baseline-12));
+      }
+      if(item==ArenaItem.explosion || item==ArenaItem.hammer || item==ArenaItem.reduce) {
+        for(final c in occupied) {
+          if(!validTarget(item,[],c)) continue;
+          final denial=movesRemaining==1 ? (tile(c)/4):0.0;
+          choices.add(ArenaBotAction(item,[c],[],_previewEquipment(item,[c],[],depth)-baseline+denial-(item.isPower?5:12)));
+        }
+      }
+      if(item==ArenaItem.swap || item==ArenaItem.relocate) {
+        for(final a in occupied.take(18)) {
+          for(final b in (item==ArenaItem.swap?occupied:empty).take(18)) {
+            if(!validTarget(item,[a],b)) continue;
+            choices.add(ArenaBotAction(item,[a,b],[],_previewEquipment(item,[a,b],[],1)-_future(board,1)-5));
+          }
+        }
+      }
+    }
+    choices.sort((a,b)=>b.utility.compareTo(a.utility));
+    final threshold=difficulty==ArenaDifficulty.easy?20:difficulty==ArenaDifficulty.normal?7:2;
+    return choices.isNotEmpty && choices.first.utility>threshold ? choices.first:null;
+  }
+
+  int _nearEight(int c)=>List.generate(49,(i)=>i).where((i)=>tile(i)==8&&((i~/7==c~/7)||(i%7==c%7))).length;
+
+  double _previewEquipment(ArenaItem item,List<int> cells,List<bool> inc,int depth) {
+    final copy=board.map((r)=>List<int>.of(r)).toList();
+    int get(int c)=>copy[c~/7][c%7];
+    void put(int c,int v)=>copy[c~/7][c%7]=v;
+    switch(item) {
+      case ArenaItem.explosion:
+        for(var i=0;i<49;i++) {if((i~/7-cells.first~/7).abs()<=1&&(i%7-cells.first%7).abs()<=1) put(i,0);}
+      case ArenaItem.hammer: put(cells.first,0);
+      case ArenaItem.reduce: put(cells.first,get(cells.first)~/2);
+      case ArenaItem.swap: final a=get(cells[0]);put(cells[0],get(cells[1]));put(cells[1],a);
+      case ArenaItem.relocate: put(cells[1],get(cells[0]));put(cells[0],0);
+      case ArenaItem.reactor: for(final c in cells) {put(c,reactorValue);}
+      case ArenaItem.transmutation: for(var i=0;i<cells.length;i++) {put(cells[i],inc[i]?get(cells[i])*2:get(cells[i])~/2);}
+      default: break;
+    }
+    return _future(copy,depth);
+  }
+
   String? bestBotMove() {
-    const directions = ['up', 'left', 'right', 'down'];
+    const directions = _directions;
+    final legal=<String>[];
     String? bestDirection;
     var bestValue = -1;
 
@@ -101,16 +260,19 @@ class ArenaMatch {
       final preview = board.map((row) => List<int>.from(row)).toList();
       final result = _applyMove(preview, direction);
       if (!result.moved) continue;
+      legal.add(direction);
 
       final emptyCells =
           preview.expand((row) => row).where((value) => value == 0).length;
       final highestTile = preview.expand((row) => row).fold<int>(0, max);
-      final value = result.scoreDelta * 100 + emptyCells * 5 + highestTile;
+      final lookahead=difficulty==ArenaDifficulty.hard ? _future(preview,min(2,movesRemaining-1)) : 0.0;
+      final value = result.scoreDelta * 100 + emptyCells * 5 + highestTile + (lookahead*75).round();
       if (value > bestValue || (value == bestValue && _random.nextBool())) {
         bestValue = value;
         bestDirection = direction;
       }
     }
+    if(difficulty==ArenaDifficulty.easy && legal.isNotEmpty && _random.nextDouble()<.25) return legal[_random.nextInt(legal.length)];
     return bestDirection;
   }
 
@@ -160,12 +322,14 @@ class ArenaMatch {
   static ArenaMoveResult _applyMove(List<List<int>> grid, String direction) {
     var moved = false;
     var scoreDelta = 0;
+    var merges = 0;
 
     void updateLine(List<int> original, void Function(List<int>) apply) {
       final merged = _mergeLine(original);
       if (!_sameLine(original, merged.values)) {
         moved = true;
         scoreDelta += merged.scoreDelta;
+        merges += merged.merges;
         apply(merged.values);
       }
     }
@@ -211,19 +375,21 @@ class ArenaMatch {
         return const ArenaMoveResult(moved: false, scoreDelta: 0);
     }
 
-    return ArenaMoveResult(moved: moved, scoreDelta: scoreDelta);
+    return ArenaMoveResult(moved: moved, scoreDelta: scoreDelta, merges:merges);
   }
 
   static _MergedLine _mergeLine(List<int> line) {
     final compact = line.where((value) => value != 0).toList();
     final output = <int>[];
     var scoreDelta = 0;
+    var merges = 0;
 
     for (var index = 0; index < compact.length; index++) {
       if (index + 1 < compact.length && compact[index] == compact[index + 1]) {
         final mergedValue = compact[index] * 2;
         output.add(mergedValue);
         scoreDelta += mergedValue;
+        merges++;
         index++;
       } else {
         output.add(compact[index]);
@@ -232,7 +398,7 @@ class ArenaMatch {
     while (output.length < boardSize) {
       output.add(0);
     }
-    return _MergedLine(output, scoreDelta);
+    return _MergedLine(output, scoreDelta, merges);
   }
 
   static bool _sameLine(List<int> first, List<int> second) {
@@ -248,5 +414,14 @@ class _MergedLine {
   final List<int> values;
   final int scoreDelta;
 
-  const _MergedLine(this.values, this.scoreDelta);
+  final int merges;
+  const _MergedLine(this.values, this.scoreDelta, this.merges);
+}
+
+class ArenaBotAction {
+ final ArenaItem item;
+ final List<int> cells;
+ final List<bool> increases;
+ final double utility;
+ ArenaBotAction(this.item,this.cells,this.increases,this.utility);
 }

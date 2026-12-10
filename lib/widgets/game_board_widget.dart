@@ -17,6 +17,8 @@ class GameBoardWidget extends StatelessWidget {
   final bool neonStyle;
   final bool fillAvailableSpace;
   final bool arenaStyle;
+  final Set<int> arenaSelected;
+  final Set<int>? arenaValid;
 
   const GameBoardWidget({
     super.key,
@@ -28,6 +30,8 @@ class GameBoardWidget extends StatelessWidget {
     this.neonStyle = false,
     this.fillAvailableSpace = false,
     this.arenaStyle = false,
+    this.arenaSelected = const {},
+    this.arenaValid,
   });
 
   Color _getTileColor(int value) {
@@ -225,7 +229,11 @@ class GameBoardWidget extends StatelessWidget {
                           : neonStyle
                               ? 10.0
                               : 3.0),
-                      border: isBombMode && tileValue != 0
+                      border: arenaSelected.contains(index)
+                          ? Border.all(color: Colors.amberAccent,width: 3)
+                          : arenaValid != null && arenaValid!.contains(index)
+                          ? Border.all(color: Colors.cyanAccent,width: 2)
+                          : isBombMode && tileValue != 0 && arenaValid == null
                           ? Border.all(
                               color: neonStyle
                                   ? Colors.redAccent.shade200

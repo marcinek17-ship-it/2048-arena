@@ -38,7 +38,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
   int turnId=0;
   bool busy=false, finishAfterAction=false;
   List<_TileFlight> flights=[];
-  List<List<int>>? motionBoard;
+  List<List<int>>? motionBoard, effectBeforeBoard, motionResult;
   String? effectDirection;
   bool effectHuman=true;
   int actionMs=0;
@@ -89,7 +89,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
 
   void resetEffect(){
     effectItem=null;effectCells=[];effectPoints=0;effectEnergy=0;effectDirection=null;
-    flights=[];motionBoard=null;actionMs=0;effectFocus=null;
+    flights=[];motionBoard=null;motionResult=null;effectBeforeBoard=null;actionMs=0;effectFocus=null;
   }
 
   void requestEndTurn(){
@@ -147,10 +147,11 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
       resetEffect();effectHuman=!bot;effectDirection=direction;
       flights=_swipeFlights(before,direction);
       motionBoard=List.generate(7,(_)=>List.filled(7,0));
+      motionResult=copyBoard();
       effectPoints=result.scoreDelta;effectEnergy=result.merges;effectId++;
     });
     if(result.merges>0) unawaited(SoundEffects.playCollect());
-    holdAction(bot?1100:750,last:match.movesRemaining==0);
+    holdAction(bot?850:470,last:match.movesRemaining==0);
   }
 
   bool _activateEquipment(ArenaItem item,List<int> cells,List<bool> inc){
@@ -159,7 +160,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
     final beforeBoard=copyBoard();
     if(!match.activate(item,cells:cells,increases:inc)) return false;
     setState((){
-      resetEffect();effectHuman=match.isHumanTurn;effectItem=item;effectCells=List.of(cells);effectFocus=cells.isEmpty?null:cells.first;
+      resetEffect();effectBeforeBoard=beforeBoard;effectHuman=match.isHumanTurn;effectItem=item;effectCells=List.of(cells);effectFocus=cells.isEmpty?null:cells.first;
       if(item==ArenaItem.explosion&&cells.isNotEmpty){
         final c=cells.first;
         effectCells=List.generate(49,(i)=>i).where((i)=>(i~/7-c~/7).abs()<=1&&(i%7-c%7).abs()<=1).toList();
@@ -169,6 +170,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
       if(item==ArenaItem.relocate){transfers.add((from:cells[0],to:cells[1]));}
       if(item==ArenaItem.fusion){for(var i=0;i<4;i+=2){transfers.add((from:cells[i],to:cells[i+1]));transfers.add((from:cells[i+1],to:cells[i+1]));}}
       if(transfers.isNotEmpty){
+        motionResult=copyBoard();
         motionBoard=copyBoard();
         for(final transfer in transfers){
           final from=transfer.from,to=transfer.to;
@@ -180,7 +182,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
       effectPoints=match.activeScore-beforeScore;effectEnergy=0;effectId++;clearSelection();
     });
     unawaited(item==ArenaItem.explosion||item==ArenaItem.hammer?SoundEffects.playBomb():SoundEffects.playCollect());
-    holdAction(1250);
+    holdAction(1900);
     return true;
   }
 
@@ -426,7 +428,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
       padding:const EdgeInsets.symmetric(horizontal:3,vertical:2),
       decoration:BoxDecoration(color:const Color(0xb51b1632),borderRadius:BorderRadius.circular(9),
         border:Border.all(color:active?accent:const Color(0x806d587e))),
-      child:Row(children:[
+      child:Row(textDirection:human?TextDirection.ltr:TextDirection.rtl,children:[
         Expanded(flex:4,child:FittedBox(fit:BoxFit.scaleDown,child:ArenaEnergy(value:match.energy[p]!,accent:accent))),
         for(final item in match.deck(p).abilities)
           Expanded(flex:2,child:SizedBox(height:29,child:ArenaItemView(item:item,mini:true,polish:polish,enabled:match.energy[p]!>=item.cost))),
@@ -451,41 +453,83 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
           onTap:p==ArenaParticipant.player?()=>choose(item):null))))
   ]));
 
-  Widget boardFace(List<List<int>> data)=>GameBoardWidget(board:data,boardSize:7,onSwipe:swipe,onTileTap:tapTile,
+  Widget boardFace(List<List<int>> data,{Key? key})=>GameBoardWidget(key:key,board:data,boardSize:7,onSwipe:swipe,onTileTap:tapTile,
         isBombMode:selected!=null,neonStyle:true,fillAvailableSpace:true,arenaStyle:true,
         arenaSelected:targets.toSet(),arenaValid:selected==null?null:List.generate(49,(i)=>i).where((i)=>match.validTarget(selected!,targets,i,increase:increase)).toSet());
 
+  Widget animatedBoard(){
+    final base=motionBoard;
+    final result=motionResult;
+    final before=effectBeforeBoard;
+    if(base!=null&&result!=null){
+      final swipeMotion=effectDirection!=null;
+      // Slide rapidly, then show the final merged number AT contact.
+      // Keep that number visible during the settling phase, instead of waiting until the whole tween ends.
+      final duration=swipeMotion?(effectHuman?350:460):1120;
+      final contact=swipeMotion ? 0.55 : 0.72;
+      final delay=swipeMotion?0.0:.32;
+      final animatedCells=<int>{
+        for(final f in flights) f.to,
+        for(var c=0;c<49;c++) if(result[c~/7][c%7]!=0&&base[c~/7][c%7]!=result[c~/7][c%7])c,
+      };
+      final merges=<int>{};
+      final counts=<int,int>{};
+      for(final f in flights){counts[f.to]=(counts[f.to]??0)+1;}
+      for(final entry in counts.entries){if(entry.value>1)merges.add(entry.key);}
+      return TweenAnimationBuilder<double>(
+        key:ValueKey('motion-$effectId'),tween:Tween(begin:0,end:1),
+        duration:Duration(milliseconds:duration),
+        builder:(context,t,_){
+          if(t<delay&&before!=null)return boardFace(before,key:ValueKey('before-$effectId'));
+          if(t>=1)return boardFace(result,key:ValueKey('final-$effectId'));
+          if(t<contact){
+            final progress=Curves.easeOutCubic.transform(((t-delay)/(contact-delay)).clamp(0.0,1.0).toDouble());
+            return Stack(fit:StackFit.expand,children:[
+              boardFace(base,key:ValueKey('moving-$effectId')),
+              IgnorePointer(child:CustomPaint(painter:_TileFlightPainter(flights,progress))),
+            ]);
+          }
+          final settle=((t-contact)/(1-contact)).clamp(0.0,1.0).toDouble();
+          return Stack(fit:StackFit.expand,children:[
+            boardFace(base,key:ValueKey('settle-$effectId')),
+            IgnorePointer(child:CustomPaint(painter:_TileFlightPainter(
+              [for(final c in animatedCells) if(result[c~/7][c%7]>0) _TileFlight(c,c,result[c~/7][c%7])],
+              1.0,settle: settle,merged: merges,spawned: animatedCells.where((c)=>!counts.containsKey(c)).toSet()))),
+          ]);
+        });
+    }
+    if(before!=null&&effectItem!=null){
+      // Give targeted non-transfer effects a short lead-in before applying their visible board change.
+      return TweenAnimationBuilder<double>(key:ValueKey('cast-$effectId'),tween:Tween(begin:0,end:1),
+        duration:const Duration(milliseconds:1200),builder:(context,t,_)=>boardFace(
+          t<.40?before:match.board,key:ValueKey('cast-board-$effectId-${t>=.40}')));
+    }
+    return boardFace(match.board,key:ValueKey('stable-$effectId'));
+  }
+
   Widget board(double size)=>SizedBox(width:size,height:size,child:Stack(fit:StackFit.expand,children:[
     const _ResponsiveArenaFrame(sideWidth:7,capHeight:9),
-    Padding(padding:const EdgeInsets.all(8),child:ClipRRect(borderRadius:BorderRadius.circular(7),
-      child:motionBoard==null?boardFace(match.board):TweenAnimationBuilder<double>(
-        key:ValueKey('motion-$effectId'),tween:Tween(begin:0,end:1),
-        duration:Duration(milliseconds:effectDirection!=null?(effectHuman?340:600):650),
-        curve:Curves.easeOutCubic,
-        builder:(context,t,_)=>Stack(fit:StackFit.expand,children:[
-          boardFace(t>=1?match.board:motionBoard!),
-          if(t<1) IgnorePointer(child:CustomPaint(painter:_TileFlightPainter(flights,t))),
-        ])))),
+    Padding(padding:const EdgeInsets.all(8),child:ClipRRect(borderRadius:BorderRadius.circular(7),child:animatedBoard())),
     if(busy&&actionMs>0) IgnorePointer(child:TweenAnimationBuilder<double>(
       key:ValueKey('effect-$effectId'),tween:Tween(begin:0,end:1),
       duration:Duration(milliseconds:actionMs),builder:(context,t,_)=>Stack(fit:StackFit.expand,children:[
         if(effectItem!=null||effectPoints>0||effectEnergy>0) CustomPaint(
-          painter:_ArenaEffectPainter(t,effectCells,effectItem,effectPoints,effectEnergy)),
-        if(effectFocus!=null && effectItem!=null && t<.84 && flights.isEmpty)
+          painter:_ArenaEffectPainter(effectItem!=null?((t-.18)/.82).clamp(0.0,1.0).toDouble():t,effectCells,effectItem,effectPoints,effectEnergy)),
+        if(effectFocus!=null && effectItem!=null && t<.88 && flights.isEmpty)
           Positioned(left:(effectFocus!%7+.5)*size/7-size/12,top:(effectFocus!~/7+.5)*size/7-size/12,
-            width:size/6,height:size/6,child:Opacity(opacity:(1-t/.84).clamp(0.0,1.0).toDouble(),
+            width:size/6,height:size/6,child:Opacity(opacity:(t<.14?t/.14:t>.68?( .88-t)/.20:1.0).clamp(0.0,1.0).toDouble(),
               child:Transform.scale(scale:.7+math.sin(math.pi*t)*.6,
                 child:Transform.rotate(angle:effectItem==ArenaItem.hammer?(-1.0+2.0*t):0,
                   child:Image.asset(effectItem!.asset,fit:BoxFit.contain))))),
         if(effectItem!=null) Align(alignment:const Alignment(0,-.7),child:Opacity(
-          opacity:t>.82?((1-t)/.18).clamp(0.0,1.0).toDouble():1,
+          opacity:t<.08?(t/.08).clamp(0.0,1.0).toDouble():t>.87?((1-t)/.13).clamp(0.0,1.0).toDouble():1,
           child:ArenaPanel(active:effectHuman,padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Row(mainAxisSize:MainAxisSize.min,children:[
-            Image.asset(effectItem!.asset,width:40,height:40),
+            Image.asset(effectItem!.asset,width:48,height:48),
             const SizedBox(width:8),
             Flexible(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text(effectHuman?tr('TY • AKTYWACJA','YOU • ACTIVATION'):tr('BOT • AKTYWACJA','BOT • ACTIVATION'),
+              Text('${effectHuman?tr('TY','YOU'):'BOT'} • ${effectItem!.isPower?tr('POWER','POWER'):tr('MOC','ABILITY')}',
                 style:TextStyle(color:effectHuman?_neonCyan:_botOrange,fontSize:10,fontWeight:FontWeight.bold)),
-              Text(effectItem!.label(polish),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:14,fontWeight:FontWeight.w900)),
+              Text(effectItem!.label(polish),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.w900)),
             ])),
           ])))),
         if(effectDirection!=null&&!effectHuman) Align(alignment:const Alignment(0,-.8),child:Opacity(
@@ -765,8 +809,9 @@ List<_TileFlight> _swipeFlights(List<List<int>> before,String direction){
 }
 
 class _TileFlightPainter extends CustomPainter{
-  const _TileFlightPainter(this.flights,this.t);
-  final List<_TileFlight> flights;final double t;
+  const _TileFlightPainter(this.flights,this.t,{this.settle=0.0,this.merged=const {},this.spawned=const {}});
+  final List<_TileFlight> flights;final double t,settle;
+  final Set<int> merged,spawned;
   Color base(int v)=>switch(v){
     2=>const Color(0xff403267),4=>const Color(0xff59427d),8=>const Color(0xff31537e),
     16=>const Color(0xff286b89),32=>const Color(0xff258296),64=>const Color(0xff386ba1),
@@ -779,14 +824,16 @@ class _TileFlightPainter extends CustomPainter{
     for(final f in flights){
       final x=origin+(f.from%7+(f.to%7-f.from%7)*t)*step;
       final y=origin+(f.from~/7+(f.to~/7-f.from~/7)*t)*step;
-      final rect=Rect.fromLTWH(x,y,tile,tile),shape=RRect.fromRectAndRadius(rect,const Radius.circular(5));
+      final bounce=merged.contains(f.to)?1.0+.12*math.sin(math.pi*settle):spawned.contains(f.to)?(.65+.35*Curves.easeOutBack.transform(settle)).clamp(.65,1.08).toDouble():1.0;
+      final rect=Rect.fromCenter(center:Offset(x+tile/2,y+tile/2),width:tile*bounce,height:tile*bounce),shape=RRect.fromRectAndRadius(rect,const Radius.circular(5));
       final color=base(f.value);
       canvas.drawRRect(shape,Paint()..shader=LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
         colors:[Color.lerp(color,Colors.white,.30)!,color,Color.lerp(color,const Color(0xff140f28),.38)!]).createShader(rect));
       canvas.drawRRect(shape,Paint()..style=PaintingStyle.stroke..strokeWidth=1.1..color=const Color(0xbb8cdceb));
-      final font=tile*(f.value>=1000 ? 0.32 : f.value>=100 ? 0.39 : 0.49);
-      final tp=TextPainter(text:TextSpan(text:'${f.value}',style:TextStyle(fontSize:font,fontWeight:FontWeight.w900,color:const Color(0xfffff3dc))),textDirection:TextDirection.ltr)..layout();
+      final font=tile*bounce*(f.value>=1000 ? 0.32 : f.value>=100 ? 0.39 : 0.49);
+      final tp=TextPainter(text:TextSpan(text:'${f.value}',style:TextStyle(fontSize:font,fontWeight:FontWeight.w900,color:f.value>=1024?const Color(0xff30203e):const Color(0xfffff3dc))),textDirection:TextDirection.ltr)..layout();
       tp.paint(canvas,rect.center-Offset(tp.width/2,tp.height/2));
+      if(merged.contains(f.to)&&settle<1){canvas.drawRRect(shape.inflate(1),Paint()..style=PaintingStyle.stroke..strokeWidth=2..color=Colors.amberAccent.withValues(alpha:.65*(1-settle)));}
     }
   }
   @override bool shouldRepaint(covariant _TileFlightPainter old)=>true;

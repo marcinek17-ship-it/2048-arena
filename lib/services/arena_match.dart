@@ -43,7 +43,7 @@ class ArenaMatch {
   ArenaDeck deck(ArenaParticipant p) => p==ArenaParticipant.player ? playerDeck : botDeck;
   bool get overtime => round > roundsPerMatch;
   static const int energyPerMerge=1;
-  static const int bonusScoreStep=200, bonusEnergy=4;
+  static const int bonusScoreStep=200, bonusEnergy=4, bonusEnergyCap=20;
   final Map<ArenaParticipant,int> earnedEnergy={for(final p in ArenaParticipant.values)p:0};
   final Map<ArenaParticipant,int> milestoneEnergy={for(final p in ArenaParticipant.values)p:0};
   final Map<ArenaParticipant,int> spentEnergy={for(final p in ArenaParticipant.values)p:0};
@@ -128,7 +128,7 @@ class ArenaMatch {
 
   void _score(int points) {
     if(isHumanTurn) { playerScore+=points; } else { botScore+=points; }
-    final steps=activeScore~/bonusScoreStep;
+    final steps=min(activeScore~/bonusScoreStep,bonusEnergyCap~/bonusEnergy);
     final newSteps=steps-_paidScoreSteps[activeParticipant]!;
     if(newSteps>0){
       _paidScoreSteps[activeParticipant]=steps;

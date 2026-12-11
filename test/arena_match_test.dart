@@ -259,6 +259,42 @@ void main() {
     expect(m.energy[ArenaParticipant.player],10);
   });
 
+  test('Each participant earns at most 20 milestone energy even after huge scores',(){
+    final m=ArenaMatch(humanStarts:true,random:Random(42));
+    for(final participant in [ArenaParticipant.player,ArenaParticipant.bot]){
+      expect(m.activeParticipant,participant);
+      m.board=List.generate(7,(_)=>List.filled(7,0));
+      m.board[0]=[512,512,0,0,0,0,0];
+      expect(m.move('left').scoreDelta,1024);
+      expect(m.milestoneEnergy[participant],20);
+      expect(m.activeEnergy,21);
+      m.board=List.generate(7,(_)=>List.filled(7,0));
+      m.board[0]=[524288,524288,0,0,0,0,0];
+      expect(m.move('left').scoreDelta,1048576);
+      expect(m.milestoneEnergy[participant],20);
+      expect(m.activeEnergy,22);
+      expect(m.earnedEnergy[participant],22);
+      m.endTurn();
+    }
+    expect(m.energy[ArenaParticipant.player],22);
+    expect(m.energy[ArenaParticipant.bot],22);
+  });
+
+  test('Milestone cap does not reset when energy is spent or a new turn starts',(){
+    final m=ArenaMatch(humanStarts:true,random:Random(43));
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[512,512,0,0,0,0,0];
+    m.move('left');
+    expect(m.activate(ArenaItem.extraMove),isTrue);
+    expect(m.activeEnergy,1);
+    m.endTurn();m.endTurn();
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[1024,1024,0,0,0,0,0];
+    m.move('left');
+    expect(m.activeEnergy,2);
+    expect(m.milestoneEnergy[ArenaParticipant.player],20);
+  });
+
   test('Refill raises target at round boundaries and never deletes existing tiles',(){
     final m=ArenaMatch(humanStarts:true,random:Random(15));
     m.round=3;m.endTurn();m.board=List.generate(7,(_)=>List.filled(7,0));m.endTurn();

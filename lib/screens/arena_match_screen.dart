@@ -529,7 +529,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
     final item=selected;
     if(item==null)return Text(match.isHumanTurn?tr('TWOJA TURA','YOUR TURN'):tr('TURA BOTA','BOT TURN'),
       style:TextStyle(color:match.isHumanTurn?Colors.cyanAccent:Colors.orangeAccent,fontWeight:FontWeight.bold),textAlign:TextAlign.center);
-    final hint=item==ArenaItem.reactor?(targets.isEmpty?tr('Reaktor: wybierz źródło','Reactor: choose source'):tr('Kopie ${targets.length-1}/4 • ${match.tile(targets.first)}','Copies ${targets.length-1}/4 • ${match.tile(targets.first)}')):'${item.label(polish)}: ${targets.length}/${item.targetCount}';
+    final hint=item==ArenaItem.reactor?(targets.isEmpty?tr('Reaktor: wybierz źródło','Reactor: choose source'):tr('Kopie ${targets.length-1}/2 • ${match.tile(targets.first)}','Copies ${targets.length-1}/2 • ${match.tile(targets.first)}')):'${item.label(polish)}: ${targets.length}/${item.targetCount}';
     return Row(children:[
       Expanded(child:Text(hint,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:12))),
       IconButton(visualDensity:VisualDensity.compact,tooltip:tr('Anuluj','Cancel'),onPressed:()=>setState(clearSelection),icon:const Icon(Icons.close,color:Colors.white))

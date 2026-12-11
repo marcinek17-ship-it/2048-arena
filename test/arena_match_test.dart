@@ -138,19 +138,87 @@ void main() {
     expect(m.overcharges[ArenaParticipant.player],0);
   });
 
-  test('Reactor copies a chosen source to four distinct empty cells without points', () {
+  test('Reactor copies a chosen source to two distinct empty cells without points', () {
     final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(1));
     m.board=List.generate(7,(_)=>List.filled(7,0));m.board[0][0]=256;
     m.energy[ArenaParticipant.player]=30;
-    expect(m.activate(ArenaItem.reactor,cells:[1,2,3,4,5]),isFalse);
-    expect(m.activate(ArenaItem.reactor,cells:[0,1,1,3,4]),isFalse);
-    expect(m.activate(ArenaItem.reactor,cells:[0,1,2,3]),isFalse);
+    expect(m.activate(ArenaItem.reactor,cells:[1,2,3]),isFalse);
+    expect(m.activate(ArenaItem.reactor,cells:[0,1,1]),isFalse);
+    expect(m.activate(ArenaItem.reactor,cells:[0,1,2,3,4]),isFalse);
+    expect(m.activate(ArenaItem.reactor,cells:[0,1]),isFalse);
     expect(m.activeEnergy,30);
-    expect(m.activate(ArenaItem.reactor,cells:[0,1,2,8,24]),isTrue);
-    expect([for(final c in [0,1,2,8,24])m.tile(c)],[256,256,256,256,256]);
+    expect(m.activate(ArenaItem.reactor,cells:[0,8,24]),isTrue);
+    expect([for(final c in [0,8,24])m.tile(c)],[256,256,256]);
+    expect(m.board.expand((r)=>r).where((v)=>v>0),hasLength(3));
     expect(m.playerScore,0);expect(m.activeEnergy,0);expect(m.earnedEnergy[ArenaParticipant.player],0);
     expect(m.spentEnergy[ArenaParticipant.player],30);
     expect(m.abilitiesUsed[ArenaParticipant.player],1);
+  });
+
+  test('Reactor requires two free cells before choosing a source',(){
+    final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(1));
+    m.board=List.generate(7,(_)=>List.filled(7,64));m.board[0][1]=0;
+    m.energy[ArenaParticipant.player]=30;
+    expect(m.validTarget(ArenaItem.reactor,[],0),isFalse);
+    expect(m.activate(ArenaItem.reactor,cells:[0,1,2]),isFalse);
+    expect(m.activeEnergy,30);
+  });
+
+  test('Fusion has no value cap and milestone bonuses still apply',(){
+    final m=ArenaMatch(humanStarts:true);
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[128,128,256,256,0,0,0];
+    m.energy[ArenaParticipant.player]=24;
+    expect(m.activate(ArenaItem.fusion,cells:[0,1,2,3]),isTrue);
+    expect(m.board[0],[0,256,0,512,0,0,0]);
+    expect(m.playerScore,768);
+    expect(m.activeEnergy,12);
+    expect(m.earnedEnergy[ArenaParticipant.player],12);
+    expect(m.spentEnergy[ArenaParticipant.player],24);
+  });
+
+  test('Overcharge has no point cap and remains additive per activation',(){
+    final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(1));
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[256,256,0,0,0,0,0];
+    m.energy[ArenaParticipant.player]=52;
+    expect(m.activate(ArenaItem.overcharge),isTrue);
+    expect(m.activate(ArenaItem.overcharge),isTrue);
+    expect(m.move('left').scoreDelta,1024);
+    expect(m.playerScore,1024);
+    expect(m.activeEnergy,21); // 5 thresholds, one natural merge
+    expect(m.overcharges[ArenaParticipant.player],0);
+  });
+
+  test('Bot saves energy instead of fusing low-value pairs',(){
+    for(final difficulty in ArenaDifficulty.values){
+      final m=ArenaMatch(humanStarts:false,difficulty:difficulty,botDeck:ArenaDeck(
+        [ArenaItem.fusion,ArenaItem.reactor,ArenaItem.overcharge],[ArenaItem.hammer,ArenaItem.reduce]));
+      m.board=List.generate(7,(_)=>List.filled(7,0));
+      m.board[0]=[2,2,2,2,0,0,0];
+      m.energy[ArenaParticipant.bot]=30;
+      final before=m.board.expand((r)=>r).toList();
+      expect(m.botEquipmentAction(),isNull);
+      expect(m.activeEnergy,30);
+      expect(m.board.expand((r)=>r),before);
+    }
+  });
+
+  test('Bot finds valuable high-tile fusion and preview does not spend energy',(){
+    final m=ArenaMatch(humanStarts:false,difficulty:ArenaDifficulty.hard,botDeck:ArenaDeck(
+      [ArenaItem.fusion,ArenaItem.extraMove,ArenaItem.explosion],[ArenaItem.hammer,ArenaItem.reduce]));
+    m.round=5;m.energy[ArenaParticipant.bot]=24;
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0][0]=256;m.board[1][2]=256;
+    m.board[4][1]=128;m.board[6][5]=128;
+    final before=m.board.expand((r)=>r).toList();
+    final action=m.botEquipmentAction();
+    expect(action,isNotNull);
+    expect(action!.item,ArenaItem.fusion);
+    expect(m.activeEnergy,24);
+    expect(m.board.expand((r)=>r),before);
+    expect(m.activate(action.item,cells:action.cells),isTrue);
+    expect(m.botScore,768);
   });
 
   test('Amplification and degradation affect exactly two tiles, without upper gameplay cap', () {

@@ -3,9 +3,9 @@ enum ArenaDifficulty { easy, normal, hard }
 enum ArenaItem {
   extraMove('Dodatkowy ruch','Extra move','ability_extra_move',20,'Dodaje ruch w tej turze.','Adds a move this turn.'),
   explosion('Eksplozja','Explosion','ability_explosion',24,'Niszczy kafelki w obszarze 3×3.','Destroys tiles in a 3×3 area.'),
-  overcharge('Przeciążenie','Overcharge','ability_overcharge',26,'+50% punktów za następny ruch, do 80 za aktywację.','+50% points on next swipe, up to 80 per activation.'),
-  fusion('Magnetyczna fuzja','Magnetic fusion','ability_magnetic_fusion',24,'Łączy dwie pary równych kafelków (maks. 32).','Merges two equal pairs (source max 32).'),
-  reactor('Reaktor','Reactor','ability_reactor',30,'Wybierz kafelek i cztery puste pola. Tworzy cztery kopie bez usuwania źródła.','Select a tile and four empty cells. Creates four copies without removing the source.'),
+  overcharge('Przeciążenie','Overcharge','ability_overcharge',26,'+50% punktów za następny ruch, bez limitu.','+50% points on next swipe, uncapped.'),
+  fusion('Magnetyczna fuzja','Magnetic fusion','ability_magnetic_fusion',24,'Łączy dwie pary równych kafelków, bez limitu wartości.','Merges two equal pairs, without a value cap.'),
+  reactor('Reaktor','Reactor','ability_reactor',30,'Wybierz kafelek i dwa puste pola. Tworzy dwie kopie bez usuwania źródła.','Select a tile and two empty cells. Creates two copies without removing the source.'),
   amplify('Amplifikacja','Amplification','ability_transmutation',25,'Podwaja dwa wybrane kafelki bez górnego limitu wartości.','Doubles two selected tiles with no upper gameplay limit.'),
   degrade('Degradacja','Degradation','ability_transmutation',25,'Dzieli dwa wybrane kafelki przez dwa (minimum 2).','Halves two selected tiles (minimum 2).'),
   hammer('Młotek','Hammer','power_hammer',0,'Niszczy jeden kafelek.','Destroys one tile.'),
@@ -25,7 +25,7 @@ enum ArenaItem {
     explosion || hammer || reduce => 1,
     swap || relocate || amplify || degrade => 2,
     fusion => 4,
-    reactor => 5,
+    reactor => 3,
   };
 }
 

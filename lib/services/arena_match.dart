@@ -254,8 +254,8 @@ class ArenaMatch {
 
   /// Cheap deterministic preselection keeps the deeper evaluation bounded.
   /// This is a heuristic, not a perfect opponent model.
-  ArenaBotAction? botEquipmentAction() {
-    if(isHumanTurn || matchFinished || movesRemaining<=0) return null;
+  ArenaBotAction? botEquipmentAction({bool selfPlay=false}) {
+    if((isHumanTurn&&!selfPlay) || matchFinished || movesRemaining<=0) return null;
     final depth=difficulty==ArenaDifficulty.easy?1:min(2,movesRemaining);
     final charges=overcharges[activeParticipant]!;
     final baseline=_plan(board,depth,movesRemaining,charges:charges);
@@ -278,7 +278,7 @@ class ArenaMatch {
       choices.add(ArenaBotAction(item,cells,value-penalty));
     }
 
-    for(final item in botDeck.items.where(available)) {
+    for(final item in deck(activeParticipant).items.where(available)) {
       if(item==ArenaItem.extraMove){
         // Compare equal lookahead horizons except for the genuinely extra move.
         // Early in a long turn, wait until we can see the value of the added move.

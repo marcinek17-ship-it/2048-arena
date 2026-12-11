@@ -221,6 +221,30 @@ void main() {
     expect(m.botScore,768);
   });
 
+  test('Self-play evaluates the active deck symmetrically without enabling normal human bot actions',(){
+    final deck=ArenaDeck([ArenaItem.fusion,ArenaItem.extraMove,ArenaItem.explosion],
+      [ArenaItem.hammer,ArenaItem.reduce]);
+    final human=ArenaMatch(humanStarts:true,random:Random(42),difficulty:ArenaDifficulty.hard,
+      playerDeck:deck,botDeck:ArenaDeck.preset(2));
+    final bot=ArenaMatch(humanStarts:false,random:Random(42),difficulty:ArenaDifficulty.hard,
+      playerDeck:ArenaDeck.preset(2),botDeck:deck);
+    for(final m in [human,bot]){
+      m.round=5;
+      m.energy[m.activeParticipant]=24;
+      m.board=List.generate(7,(_)=>List.filled(7,0));
+      m.board[0][0]=256;m.board[1][2]=256;
+      m.board[4][1]=128;m.board[6][5]=128;
+    }
+    expect(human.botEquipmentAction(),isNull);
+    final first=human.botEquipmentAction(selfPlay:true);
+    final second=bot.botEquipmentAction();
+    expect(first,isNotNull);
+    expect(second,isNotNull);
+    expect(first!.item,second!.item);
+    expect(first.cells,second.cells);
+    expect(first.utility,second.utility);
+  });
+
   test('Amplification and degradation affect exactly two tiles, without upper gameplay cap', () {
     final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(2));
     m.board=List.generate(7,(_)=>List.filled(7,0));

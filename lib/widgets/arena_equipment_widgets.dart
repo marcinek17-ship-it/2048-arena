@@ -25,27 +25,40 @@ class ArenaEnergy extends StatelessWidget{
   ]));
 }
 
-/// Temporary art for V3. Both variants reuse the old transmutation illustration
-/// but have distinct colored glyphs, including in the small HUD slots.
+/// Test icons for the split abilities; no number badges on the arrows.
 class ArenaAbilityArt extends StatelessWidget{
   const ArenaAbilityArt({super.key,required this.item});
   final ArenaItem item;
   @override Widget build(BuildContext context){
-    final split=item==ArenaItem.amplify||item==ArenaItem.degrade;
-    if(!split)return Image.asset(item.asset,fit:BoxFit.contain);
-    final multiply=item==ArenaItem.amplify;
-    final accent=multiply?const Color(0xff83f1b6):const Color(0xffffb1eb);
-    return LayoutBuilder(builder:(context,c){
-      final side=c.biggest.shortestSide;
-      return Stack(fit:StackFit.expand,children:[
-        Image.asset(item.asset,fit:BoxFit.contain,color:accent.withValues(alpha:.28),colorBlendMode:BlendMode.srcATop),
-        Positioned(right:0,bottom:0,width:side*.53,height:side*.35,child:DecoratedBox(decoration:BoxDecoration(
-          color:const Color(0xff241a39),border:Border.all(color:accent,width:.7),borderRadius:BorderRadius.circular(4)),
-          child:Center(child:FittedBox(fit:BoxFit.scaleDown,child:Text(multiply?'×2':'÷2',style:TextStyle(
-            color:accent,fontSize:side*.29,fontWeight:FontWeight.w900)))))),
-      ]);
-    });
+    if(item!=ArenaItem.amplify&&item!=ArenaItem.degrade)return Image.asset(item.asset,fit:BoxFit.contain);
+    return CustomPaint(painter:_SplitArrowPainter(item==ArenaItem.amplify));
   }
+}
+class _SplitArrowPainter extends CustomPainter{
+  const _SplitArrowPainter(this.up);
+  final bool up;
+  @override void paint(Canvas canvas,Size size){
+    if(size.shortestSide<=0)return;
+    final s=size.shortestSide;
+    canvas.save();
+    canvas.translate((size.width-s)/2,(size.height-s)/2);
+    canvas.scale(s/100,s/100);
+    if(!up){canvas.translate(100,100);canvas.rotate(3.141592653589793);}
+    final light=up?const Color(0xffc7ffb0):const Color(0xffffb3ac);
+    final mid=up?const Color(0xff45e66e):const Color(0xfffa5353);
+    final dark=up?const Color(0xff177b46):const Color(0xff9b213d);
+    canvas.drawCircle(const Offset(50,50),43,Paint()..color=mid.withValues(alpha:.13));
+    for(final x in [24.0,50.0,76.0]){
+      final y=x==50?10.0:23.0;
+      final arrow=Path()..moveTo(x,y)..lineTo(x+12,y+23)..lineTo(x+5,y+23)..lineTo(x+5,84)
+        ..lineTo(x-5,84)..lineTo(x-5,y+23)..lineTo(x-12,y+23)..close();
+      canvas.drawPath(arrow,Paint()..shader=LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+        colors:[light,mid,dark]).createShader(const Rect.fromLTWH(0,0,100,100)));
+      canvas.drawPath(arrow,Paint()..style=PaintingStyle.stroke..strokeWidth=1.3..color=light);
+    }
+    canvas.restore();
+  }
+  @override bool shouldRepaint(covariant _SplitArrowPainter old)=>old.up!=up;
 }
 
 class ArenaItemView extends StatelessWidget{

@@ -18,7 +18,7 @@ void main() {
   });
 
   test('Each turn starts with fresh tiles, including higher tiles later', () {
-    for (final (round, value) in [(1, 2), (4, 4), (7, 8)]) {
+    for (final (round, value) in [(1, 2), (3, 2), (4, 4), (6, 4), (7, 8), (11, 8)]) {
       final match = ArenaMatch(humanStarts: true, random: _HighRollRandom());
       match.round = round;
       match.board = List.generate(
@@ -29,7 +29,7 @@ void main() {
       match.endTurn();
 
       final tiles = match.board.expand((row) => row).where((tile) => tile != 0);
-      expect(tiles, hasLength(ArenaMatch.turnStartTileTarget));
+      expect(tiles, hasLength(round<=3?24:round<=6?26:28));
       expect(tiles.every((tile) => tile == value), isTrue);
       expect(match.activeParticipant, ArenaParticipant.bot);
     }
@@ -94,7 +94,7 @@ void main() {
 
   test('Extra moves can stack, cost energy immediately, and expire at turn end', () {
     final m=ArenaMatch(humanStarts:true,random:Random(5));
-    m.energy[ArenaParticipant.player]=36;
+    m.energy[ArenaParticipant.player]=40;
     expect(m.activate(ArenaItem.extraMove),isTrue);
     expect(m.activate(ArenaItem.extraMove),isTrue);
     expect(m.activate(ArenaItem.extraMove),isFalse);
@@ -105,9 +105,9 @@ void main() {
   test('Explosion validates first, clears a 3x3 area and awards no points', () {
     final m=ArenaMatch(humanStarts:true);
     m.board=List.generate(7,(_)=>List.filled(7,8));
-    m.energy[ArenaParticipant.player]=20;
+    m.energy[ArenaParticipant.player]=24;
     expect(m.activate(ArenaItem.explosion,cells:[49]),isFalse);
-    expect(m.activeEnergy,20);
+    expect(m.activeEnergy,24);
     expect(m.activate(ArenaItem.explosion,cells:[24]),isTrue);
     expect(m.board.expand((r)=>r).where((v)=>v==0),hasLength(9));
     expect(m.activeEnergy,0);expect(m.playerScore,0);expect(m.movesRemaining,3);
@@ -130,7 +130,7 @@ void main() {
     final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(1));
     m.board=List.generate(7,(_)=>List.filled(7,0));
     m.board[0]=[8,8,0,0,0,0,0];
-    m.energy[ArenaParticipant.player]=44;
+    m.energy[ArenaParticipant.player]=52;
     expect(m.activate(ArenaItem.overcharge),isTrue);
     expect(m.activate(ArenaItem.overcharge),isTrue);
     final r=m.move('left');
@@ -138,33 +138,67 @@ void main() {
     expect(m.overcharges[ArenaParticipant.player],0);
   });
 
-  test('Reactor only charges for four distinct empty cells', () {
+  test('Reactor copies a chosen source to four distinct empty cells without points', () {
     final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(1));
-    m.board=List.generate(7,(_)=>List.filled(7,0));m.board[0][0]=2;
-    m.energy[ArenaParticipant.player]=26;
+    m.board=List.generate(7,(_)=>List.filled(7,0));m.board[0][0]=256;
+    m.energy[ArenaParticipant.player]=30;
+    expect(m.activate(ArenaItem.reactor,cells:[1,2,3,4,5]),isFalse);
+    expect(m.activate(ArenaItem.reactor,cells:[0,1,1,3,4]),isFalse);
     expect(m.activate(ArenaItem.reactor,cells:[0,1,2,3]),isFalse);
-    expect(m.activate(ArenaItem.reactor,cells:[1,1,2,3]),isFalse);
-    expect(m.activeEnergy,26);
-    expect(m.activate(ArenaItem.reactor,cells:[1,2,3,4]),isTrue);
-    expect(m.board[0],[2,8,8,8,8,0,0]);expect(m.playerScore,0);
+    expect(m.activeEnergy,30);
+    expect(m.activate(ArenaItem.reactor,cells:[0,1,2,8,24]),isTrue);
+    expect([for(final c in [0,1,2,8,24])m.tile(c)],[256,256,256,256,256]);
+    expect(m.playerScore,0);expect(m.activeEnergy,0);expect(m.earnedEnergy[ArenaParticipant.player],0);
+    expect(m.spentEnergy[ArenaParticipant.player],30);
+    expect(m.abilitiesUsed[ArenaParticipant.player],1);
   });
 
-  test('Amplification and degradation have separate targets and atomic costs', () {
+  test('Amplification and degradation affect exactly two tiles, without upper gameplay cap', () {
     final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(2));
     m.board=List.generate(7,(_)=>List.filled(7,0));
-    m.board[0]=[2,4,16,32,64,0,0];
-    m.energy[ArenaParticipant.player]=56;
+    m.board[0]=[2,4,16,128,256,0,0];
+    m.energy[ArenaParticipant.player]=50;
     expect(m.activate(ArenaItem.amplify,cells:[0,1,3]),isFalse);
-    expect(m.activate(ArenaItem.degrade,cells:[0,1,2]),isFalse);
-    expect(m.activate(ArenaItem.degrade,cells:[1,2,4]),isFalse);
-    expect(m.activate(ArenaItem.amplify,cells:[0,0,2]),isFalse);
-    expect(m.activeEnergy,56);expect(m.board[0],[2,4,16,32,64,0,0]);
-    expect(m.activate(ArenaItem.amplify,cells:[0,1,2]),isTrue);
-    expect(m.board[0],[4,8,32,32,64,0,0]);
-    expect(m.activeEnergy,28);
-    expect(m.activate(ArenaItem.degrade,cells:[0,1,3]),isTrue);
-    expect(m.board[0],[2,4,32,16,64,0,0]);
+    expect(m.activate(ArenaItem.degrade,cells:[0,1]),isFalse);
+    expect(m.activate(ArenaItem.amplify,cells:[0,0]),isFalse);
+    expect(m.activeEnergy,50);expect(m.board[0],[2,4,16,128,256,0,0]);
+    expect(m.activate(ArenaItem.amplify,cells:[0,4]),isTrue);
+    expect(m.board[0],[4,4,16,128,512,0,0]);
+    expect(m.activeEnergy,25);
+    expect(m.activate(ArenaItem.degrade,cells:[0,3]),isTrue);
+    expect(m.board[0],[2,4,16,64,512,0,0]);
     expect(m.activeEnergy,0);expect(m.playerScore,0);expect(m.movesRemaining,3);
+  });
+
+  test('Score milestone energy pays each participant independently, including multiple steps',(){
+    final m=ArenaMatch(humanStarts:true,random:Random(42));
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[256,256,0,0,0,0,0];
+    expect(m.move('left').scoreDelta,512);
+    expect(m.activeEnergy,9); // one merge and two milestones
+    expect(m.milestoneEnergy[ArenaParticipant.player],8);
+    expect(m.earnedEnergy[ArenaParticipant.player],9);
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[0]=[2,2,0,0,0,0,0];
+    m.move('left');
+    expect(m.activeEnergy,10);
+    expect(m.milestoneEnergy[ArenaParticipant.player],8);
+    m.endTurn();
+    m.board=List.generate(7,(_)=>List.filled(7,0));m.board[0]=[128,128,0,0,0,0,0];
+    m.move('left');
+    expect(m.activeEnergy,5);
+    expect(m.milestoneEnergy[ArenaParticipant.bot],4);
+    expect(m.energy[ArenaParticipant.player],10);
+  });
+
+  test('Refill raises target at round boundaries and never deletes existing tiles',(){
+    final m=ArenaMatch(humanStarts:true,random:Random(15));
+    m.round=3;m.endTurn();m.board=List.generate(7,(_)=>List.filled(7,0));m.endTurn();
+    expect(m.round,4);expect(m.turnStartTileTarget,26);expect(m.lastTurnSpawns,hasLength(26));
+    m.round=6;m.endTurn();m.board=List.generate(7,(_)=>List.filled(7,0));m.endTurn();
+    expect(m.round,7);expect(m.turnStartTileTarget,28);expect(m.lastTurnSpawns,hasLength(28));
+    m.board=List.generate(7,(_)=>List.filled(7,4));m.endTurn();
+    expect(m.lastTurnSpawns,isEmpty);expect(m.board.expand((r)=>r).every((v)=>v==4),isTrue);
   });
 
   test('Old deck migration keeps the other two abilities and both powers',(){

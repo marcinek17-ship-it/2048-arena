@@ -24,7 +24,8 @@ class ArenaMoveResult {
 class ArenaMatch {
   static const int boardSize = 7;
   static const int initialTiles = 24;
-  static const int turnStartTileTarget = initialTiles;
+  static int tileTargetForRound(int round)=>round<=3?24:round<=6?26:28;
+  int get turnStartTileTarget=>tileTargetForRound(round);
   static const int roundsPerMatch = 10;
   static const int movesPerTurn = 3;
 
@@ -42,7 +43,16 @@ class ArenaMatch {
   ArenaDeck deck(ArenaParticipant p) => p==ArenaParticipant.player ? playerDeck : botDeck;
   bool get overtime => round > roundsPerMatch;
   static const int energyPerMerge=1;
-  static const int fusionMax=32, transmutationMax=32, overchargeCap=80, reactorValue=8;
+  static const int fusionMax=32, overchargeCap=80, bonusScoreStep=200, bonusEnergy=4;
+  final Map<ArenaParticipant,int> earnedEnergy={for(final p in ArenaParticipant.values)p:0};
+  final Map<ArenaParticipant,int> milestoneEnergy={for(final p in ArenaParticipant.values)p:0};
+  final Map<ArenaParticipant,int> spentEnergy={for(final p in ArenaParticipant.values)p:0};
+  final Map<ArenaParticipant,int> abilitiesUsed={for(final p in ArenaParticipant.values)p:0};
+  final Map<ArenaParticipant,int> _paidScoreSteps={for(final p in ArenaParticipant.values)p:0};
+  void _gainEnergy(int amount){
+    energy[activeParticipant]=activeEnergy+amount;
+    earnedEnergy[activeParticipant]=earnedEnergy[activeParticipant]!+amount;
+  }
   List<int> lastTurnSpawns=[];
   int playerScore = 0;
   int botScore = 0;
@@ -77,7 +87,7 @@ class ArenaMatch {
     final bonus=min(result.scoreDelta~/2,overchargeCap)*overcharges[activeParticipant]!;
     overcharges[activeParticipant]=0;
     _score(result.scoreDelta+bonus);
-    energy[activeParticipant]=activeEnergy+result.merges*energyPerMerge;
+    _gainEnergy(result.merges*energyPerMerge);
     final spawned=_addRandomTile();
     movesRemaining--;
     return ArenaMoveResult(moved:true,scoreDelta:result.scoreDelta+bonus,merges:result.merges,motions:result.motions,spawnedCell:spawned);
@@ -118,6 +128,14 @@ class ArenaMatch {
 
   void _score(int points) {
     if(isHumanTurn) { playerScore+=points; } else { botScore+=points; }
+    final steps=activeScore~/bonusScoreStep;
+    final newSteps=steps-_paidScoreSteps[activeParticipant]!;
+    if(newSteps>0){
+      _paidScoreSteps[activeParticipant]=steps;
+      final reward=newSteps*bonusEnergy;
+      milestoneEnergy[activeParticipant]=milestoneEnergy[activeParticipant]!+reward;
+      _gainEnergy(reward);
+    }
   }
 
   int tile(int cell)=>board[cell~/boardSize][cell%boardSize];
@@ -136,11 +154,11 @@ class ArenaMatch {
       case ArenaItem.reduce: return value>2;
       case ArenaItem.swap: return value>0 && (chosen.isEmpty || value!=tile(chosen.first));
       case ArenaItem.relocate: return chosen.isEmpty ? value>0 : value==0;
-      case ArenaItem.reactor: return value==0;
+      case ArenaItem.reactor: return chosen.isEmpty ? value>0&&board.expand((r)=>r).where((v)=>v==0).length>=4 : value==0;
       case ArenaItem.fusion:
         return value>0 && value<=fusionMax && (chosen.length.isEven || value==tile(chosen.last));
-      case ArenaItem.amplify: return value>=2 && value<transmutationMax;
-      case ArenaItem.degrade: return value>2 && value<=transmutationMax;
+      case ArenaItem.amplify: return value>=2;
+      case ArenaItem.degrade: return value>2;
       default: return false;
     }
   }
@@ -160,7 +178,8 @@ class ArenaMatch {
       case ArenaItem.fusion:
         for(var i=0;i<4;i+=2) {final value=tile(cells[i])*2; _put(cells[i],0); _put(cells[i+1],value); _score(value);}
       case ArenaItem.reactor:
-        for(final c in cells) {_put(c,reactorValue);}
+        final source=tile(cells.first);
+        for(final c in cells.skip(1)) {_put(c,source);}
       case ArenaItem.amplify:
         for(final c in cells) {_put(c,tile(c)*2);}
       case ArenaItem.degrade:
@@ -173,7 +192,11 @@ class ArenaMatch {
       case ArenaItem.reduce: _put(cells.first,tile(cells.first)~/2);
     }
     if(item.isPower) {usedPowers[activeParticipant]!.add(item);}
-    else {energy[activeParticipant]=activeEnergy-item.cost;}
+    else {
+      energy[activeParticipant]=activeEnergy-item.cost;
+      spentEnergy[activeParticipant]=spentEnergy[activeParticipant]!+item.cost;
+      abilitiesUsed[activeParticipant]=abilitiesUsed[activeParticipant]!+1;
+    }
     return true;
   }
 
@@ -214,23 +237,38 @@ class ArenaMatch {
         if(pairs.length==4) choices.add(ArenaBotAction(item,pairs,(tile(pairs[0])+tile(pairs[2]))*2.0-10));
       }
       if(item==ArenaItem.reactor && empty.length>=4) {
-        final sorted=List<int>.of(empty)..sort((a,b)=>_nearEight(b).compareTo(_nearEight(a)));
-        final cells=sorted.take(4).toList();
-        choices.add(ArenaBotAction(item,cells,_previewEquipment(item,cells,depth)-baseline-10));
+        final sources=List<int>.of(occupied)..sort((a,b)=>tile(b).compareTo(tile(a)));
+        final seen=<int>{};
+        for(final source in sources){
+          final value=tile(source);
+          if(!seen.add(value))continue;
+          final ranked=List<int>.of(empty)..sort((a,b)=>_nearValue(b,value).compareTo(_nearValue(a,value)));
+          final candidates=<List<int>>[ranked.take(4).toList()];
+          // Also compare four free cells in one row or column when possible.
+          for(var line=0;line<7;line++){
+            final row=empty.where((c)=>c~/7==line).take(4).toList();
+            final col=empty.where((c)=>c%7==line).take(4).toList();
+            if(row.length==4)candidates.add(row);
+            if(col.length==4)candidates.add(col);
+          }
+          for(final spots in candidates){
+            final cells=[source,...spots];
+            choices.add(ArenaBotAction(item,cells,_previewEquipment(item,cells,depth)-baseline-10));
+          }
+          if(seen.length>=4)break;
+        }
       }
       if(item==ArenaItem.amplify||item==ArenaItem.degrade) {
         final legal=occupied.where((c)=>validTarget(item,[],c)).toList();
-        if(legal.length>=3){
-          // Rank single-cell prospects first, then compare a bounded set of triples.
+        if(legal.length>=2){
+          // Rank single-cell prospects first, then compare a bounded set of pairs.
           final ranked=legal.map((c)=>(cell:c,score:_previewEquipment(item,[c],1))).toList()
             ..sort((a,b)=>b.score.compareTo(a.score));
           final candidates=ranked.take(6).map((e)=>e.cell).toList();
-          for(var a=0;a<candidates.length-2;a++){
-            for(var b=a+1;b<candidates.length-1;b++){
-              for(var c=b+1;c<candidates.length;c++){
-                final cells=[candidates[a],candidates[b],candidates[c]];
-                choices.add(ArenaBotAction(item,cells,_previewEquipment(item,cells,depth)-baseline-12));
-              }
+          for(var a=0;a<candidates.length-1;a++){
+            for(var b=a+1;b<candidates.length;b++){
+              final cells=[candidates[a],candidates[b]];
+              choices.add(ArenaBotAction(item,cells,_previewEquipment(item,cells,depth)-baseline-12));
             }
           }
         }
@@ -256,7 +294,7 @@ class ArenaMatch {
     return choices.isNotEmpty && choices.first.utility>threshold ? choices.first:null;
   }
 
-  int _nearEight(int c)=>List.generate(49,(i)=>i).where((i)=>tile(i)==8&&((i~/7==c~/7)||(i%7==c%7))).length;
+  int _nearValue(int c,int value)=>List.generate(49,(i)=>i).where((i)=>tile(i)==value&&((i~/7==c~/7)||(i%7==c%7))).length;
 
   double _previewEquipment(ArenaItem item,List<int> cells,int depth) {
     final copy=board.map((r)=>List<int>.of(r)).toList();
@@ -269,7 +307,7 @@ class ArenaMatch {
       case ArenaItem.reduce: put(cells.first,get(cells.first)~/2);
       case ArenaItem.swap: final a=get(cells[0]);put(cells[0],get(cells[1]));put(cells[1],a);
       case ArenaItem.relocate: put(cells[1],get(cells[0]));put(cells[0],0);
-      case ArenaItem.reactor: for(final c in cells) {put(c,reactorValue);}
+      case ArenaItem.reactor: final value=get(cells.first);for(final c in cells.skip(1)) {put(c,value);}
       case ArenaItem.amplify: for(final c in cells) {put(c,get(c)*2);}
       case ArenaItem.degrade: for(final c in cells) {put(c,get(c)~/2);}
       default: break;

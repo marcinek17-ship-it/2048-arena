@@ -148,6 +148,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
   void swipe(String direction,{bool bot=false}){
     if(match.isHumanTurn==bot||transitioning||selected!=null||(!bot&&exiting)||!timeValid()) return;
     final before=copyBoard();
+    final beforeEnergy=match.activeEnergy;
     final result=match.move(direction);
     if(!result.moved) return;
     setState((){
@@ -156,7 +157,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
         durationMs:bot?380:330,slideMs:bot?190:155,motions:result.motions,
         spawned:[if(result.spawnedCell!=null)result.spawnedCell!]);
       boardRevision++;
-      effectPoints=result.scoreDelta;effectEnergy=result.merges;effectId++;
+      effectPoints=result.scoreDelta;effectEnergy=match.activeEnergy-beforeEnergy;effectId++;
     });
     if(result.merges>0) unawaited(SoundEffects.playCollect());
     holdAction(bot?850:370,last:match.movesRemaining==0);
@@ -165,6 +166,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
   bool _activateEquipment(ArenaItem item,List<int> cells){
     if(!timeValid()) return false;
     final beforeScore=match.activeScore;
+    final beforeEarned=match.earnedEnergy[match.activeParticipant]!;
     final beforeBoard=copyBoard();
     if(!match.activate(item,cells:cells)) return false;
     setState((){
@@ -183,7 +185,7 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
         motions:[for(final transfer in transfers)ArenaTileMotion(transfer.from,transfer.to,beforeBoard[transfer.from~/7][transfer.from%7])],
         spawned:[for(var c=0;c<49;c++)if(beforeBoard[c~/7][c%7]==0&&after[c~/7][c%7]>0&&!transfers.any((m)=>m.to==c))c]);
       boardRevision++;
-      effectPoints=match.activeScore-beforeScore;effectEnergy=0;effectId++;clearSelection();
+      effectPoints=match.activeScore-beforeScore;effectEnergy=match.earnedEnergy[match.activeParticipant]!-beforeEarned;effectId++;clearSelection();
     });
     unawaited(item==ArenaItem.explosion||item==ArenaItem.hammer?SoundEffects.playBomb():SoundEffects.playCollect());
     holdAction(1900);
@@ -241,10 +243,26 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
     unawaited(won?SoundEffects.playArenaWin():SoundEffects.playArenaLose());
     await showDialog<void>(context:context,barrierDismissible:false,builder:(ctx)=>AlertDialog(
       title:Text(won?tr('Wygrywasz!','You win!'):tr('Bot wygrywa','Bot wins')),
-      content:Text('${match.playerScore} : ${match.botScore}'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text('${match.playerScore} : ${match.botScore}',style:const TextStyle(fontSize:26,fontWeight:FontWeight.w900)),
+        const SizedBox(height:12),
+        Row(children:[const Spacer(flex:3),Expanded(child:Text(tr('Ty','You'),textAlign:TextAlign.center)),const Expanded(child:Text('Bot',textAlign:TextAlign.center))]),
+        resultStat(tr('Energia zdobyta','Energy earned'),match.earnedEnergy),
+        resultStat(tr('W tym bonusowa','Milestone bonus'),match.milestoneEnergy),
+        resultStat(tr('Energia wydana','Energy spent'),match.spentEnergy),
+        resultStat(tr('Moce użyte','Abilities used'),match.abilitiesUsed),
+        resultStat(tr('Powery użyte','Powers used'),{for(final p in ArenaParticipant.values)p:match.usedPowers[p]!.length}),
+      ])),
       actions:[FilledButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr('Wróć do Areny','Return to Arena')))]));
     if(mounted)leave();
   }
+
+  Widget resultStat(String label,Map<ArenaParticipant,int> values)=>Padding(
+    padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
+      Expanded(flex:3,child:Text(label,style:const TextStyle(fontSize:12))),
+      Expanded(child:Text('${values[ArenaParticipant.player]}',textAlign:TextAlign.center)),
+      Expanded(child:Text('${values[ArenaParticipant.bot]}',textAlign:TextAlign.center)),
+    ]));
 
   Widget _buildArenaHud(ArenaMatch match) {
     final isHuman = match.isHumanTurn;
@@ -511,8 +529,9 @@ class _ArenaMatchScreenState extends State<ArenaMatchScreen> {
     final item=selected;
     if(item==null)return Text(match.isHumanTurn?tr('TWOJA TURA','YOUR TURN'):tr('TURA BOTA','BOT TURN'),
       style:TextStyle(color:match.isHumanTurn?Colors.cyanAccent:Colors.orangeAccent,fontWeight:FontWeight.bold),textAlign:TextAlign.center);
+    final hint=item==ArenaItem.reactor?(targets.isEmpty?tr('Reaktor: wybierz źródło','Reactor: choose source'):tr('Kopie ${targets.length-1}/4 • ${match.tile(targets.first)}','Copies ${targets.length-1}/4 • ${match.tile(targets.first)}')):'${item.label(polish)}: ${targets.length}/${item.targetCount}';
     return Row(children:[
-      Expanded(child:Text('${item.label(polish)}: ${targets.length}/${item.targetCount}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:12))),
+      Expanded(child:Text(hint,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:12))),
       IconButton(visualDensity:VisualDensity.compact,tooltip:tr('Anuluj','Cancel'),onPressed:()=>setState(clearSelection),icon:const Icon(Icons.close,color:Colors.white))
     ]);
   }
@@ -556,7 +575,7 @@ class _ArenaEffectPainter extends CustomPainter{
   @override
   void paint(Canvas canvas,Size size){
     if(t>=1)return;
-    final color=switch(item){ArenaItem.explosion||ArenaItem.hammer=>Colors.orangeAccent,ArenaItem.reduce=>Colors.redAccent,ArenaItem.amplify=>Colors.greenAccent,ArenaItem.degrade=>Colors.purpleAccent,ArenaItem.overcharge=>Colors.amber,_=>Colors.cyanAccent};
+    final color=switch(item){ArenaItem.explosion||ArenaItem.hammer=>Colors.orangeAccent,ArenaItem.reduce=>Colors.redAccent,ArenaItem.amplify=>Colors.greenAccent,ArenaItem.degrade=>Colors.redAccent,ArenaItem.overcharge=>Colors.amber,_=>Colors.cyanAccent};
     final paint=Paint()..color=color.withValues(alpha:(1-t)*.65)..style=PaintingStyle.stroke..strokeWidth=2.5;
     final step=size.width/7;
     for(final cell in cells){

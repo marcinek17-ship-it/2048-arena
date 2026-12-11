@@ -219,7 +219,7 @@ class ArenaMatch {
   double _plan(List<List<int>> grid,int depth,int remaining,{int charges=0}){
     if(depth<=0||remaining<=0){
       if(remaining<=0 && difficulty!=ArenaDifficulty.easy){
-        return -_bestImmediate(grid)*(difficulty==ArenaDifficulty.hard?.65:.40);
+        return -_bestImmediate(grid)*(difficulty==ArenaDifficulty.hard ? 0.65:.40);
       }
       return 0;
     }
@@ -244,7 +244,7 @@ class ArenaMatch {
     if(item.isPower){
       return late?5.0:early?38.0:22.0;
     }
-    final factor=late?.85:early?3.0:2.1;
+    final factor=late ? 0.85:early?3.0:2.1;
     final reserve=activeEnergy-item.cost;
     final opponentScore=isHumanTurn?botScore:playerScore;
     final behind=opponentScore>activeScore+200;

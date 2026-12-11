@@ -14,7 +14,7 @@ void main(){
       addTearDown(model.dispose);
       await tester.pumpWidget(MaterialApp(home:ArenaCollectionScreen(loadout:model)));
       await tester.pump();
-      expect(find.byType(ArenaItemView),findsNWidgets(6));
+      expect(find.byType(ArenaItemView),findsNWidgets(7));
       expect(tester.takeException(),isNull);
       await tester.tap(find.text('Powers'));
       await tester.pump();

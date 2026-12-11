@@ -25,6 +25,29 @@ class ArenaEnergy extends StatelessWidget{
   ]));
 }
 
+/// Temporary art for V3. Both variants reuse the old transmutation illustration
+/// but have distinct colored glyphs, including in the small HUD slots.
+class ArenaAbilityArt extends StatelessWidget{
+  const ArenaAbilityArt({super.key,required this.item});
+  final ArenaItem item;
+  @override Widget build(BuildContext context){
+    final split=item==ArenaItem.amplify||item==ArenaItem.degrade;
+    if(!split)return Image.asset(item.asset,fit:BoxFit.contain);
+    final multiply=item==ArenaItem.amplify;
+    final accent=multiply?const Color(0xff83f1b6):const Color(0xffffb1eb);
+    return LayoutBuilder(builder:(context,c){
+      final side=c.biggest.shortestSide;
+      return Stack(fit:StackFit.expand,children:[
+        Image.asset(item.asset,fit:BoxFit.contain,color:accent.withValues(alpha:.28),colorBlendMode:BlendMode.srcATop),
+        Positioned(right:0,bottom:0,width:side*.53,height:side*.35,child:DecoratedBox(decoration:BoxDecoration(
+          color:const Color(0xff241a39),border:Border.all(color:accent,width:.7),borderRadius:BorderRadius.circular(4)),
+          child:Center(child:FittedBox(fit:BoxFit.scaleDown,child:Text(multiply?'×2':'÷2',style:TextStyle(
+            color:accent,fontSize:side*.29,fontWeight:FontWeight.w900)))))),
+      ]);
+    });
+  }
+}
+
 class ArenaItemView extends StatelessWidget{
   const ArenaItemView({super.key,required this.item,required this.polish,this.mini=false,this.enabled=true,this.used=false,this.selected=false,this.collection=false,this.onTap});
   final ArenaItem item;final bool polish,mini,enabled,used,selected,collection;final VoidCallback? onTap;
@@ -41,7 +64,7 @@ class ArenaItemView extends StatelessWidget{
           Opacity(opacity: used ? 0.38 : enabled ? 1.0 : 0.64,child:Stack(fit:StackFit.expand,children:[
             ArenaFrame(name:frame),
             Positioned(left:cardW*.15,right:cardW*.15,top:cardH*(mini ? 0.13:.10),bottom:cardH*(mini ? 0.13:collection ? 0.34:.27),
-              child:Image.asset(item.asset,fit:BoxFit.contain)),
+              child:ArenaAbilityArt(item:item)),
             if(!mini) Positioned(left:cardW*.12,right:cardW*.12,bottom:cardH*(collection ? 0.20:.10),height:cardH*.17,
               child:Center(child:FittedBox(fit:BoxFit.scaleDown,child:Container(
                 padding:const EdgeInsets.symmetric(horizontal:5,vertical:1),

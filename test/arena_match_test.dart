@@ -149,16 +149,67 @@ void main() {
     expect(m.board[0],[2,8,8,8,8,0,0]);expect(m.playerScore,0);
   });
 
-  test('Transmutation validates all directions atomically', () {
+  test('Amplification and degradation have separate targets and atomic costs', () {
     final m=ArenaMatch(humanStarts:true,playerDeck:ArenaDeck.preset(2));
     m.board=List.generate(7,(_)=>List.filled(7,0));
-    m.board[0]=[2,4,16,32,0,0,0];
-    m.energy[ArenaParticipant.player]=28;
-    expect(m.activate(ArenaItem.transmutation,cells:[0,1,3],increases:[false,true,true]),isFalse);
-    expect(m.activeEnergy,28);expect(m.board[0],[2,4,16,32,0,0,0]);
-    expect(m.activate(ArenaItem.transmutation,cells:[0,1,2],increases:[true,false,true]),isTrue);
-    expect(m.board[0],[4,2,32,32,0,0,0]);
-    expect(m.playerScore,0);expect(m.activeEnergy,0);
+    m.board[0]=[2,4,16,32,64,0,0];
+    m.energy[ArenaParticipant.player]=56;
+    expect(m.activate(ArenaItem.amplify,cells:[0,1,3]),isFalse);
+    expect(m.activate(ArenaItem.degrade,cells:[0,1,2]),isFalse);
+    expect(m.activate(ArenaItem.degrade,cells:[1,2,4]),isFalse);
+    expect(m.activate(ArenaItem.amplify,cells:[0,0,2]),isFalse);
+    expect(m.activeEnergy,56);expect(m.board[0],[2,4,16,32,64,0,0]);
+    expect(m.activate(ArenaItem.amplify,cells:[0,1,2]),isTrue);
+    expect(m.board[0],[4,8,32,32,64,0,0]);
+    expect(m.activeEnergy,28);
+    expect(m.activate(ArenaItem.degrade,cells:[0,1,3]),isTrue);
+    expect(m.board[0],[2,4,32,16,64,0,0]);
+    expect(m.activeEnergy,0);expect(m.playerScore,0);expect(m.movesRemaining,3);
+  });
+
+  test('Old deck migration keeps the other two abilities and both powers',(){
+    final migrated=ArenaDeck.decode('transmutation,extraMove,reactor,reduce,hammer',2);
+    expect(migrated.abilities,[ArenaItem.amplify,ArenaItem.extraMove,ArenaItem.reactor]);
+    expect(migrated.powers,[ArenaItem.reduce,ArenaItem.hammer]);
+    expect(ArenaDeck.decode(migrated.encode(),0).items,migrated.items);
+    expect(ArenaItem.values.where((x)=>!x.isPower),hasLength(7));
+    expect(ArenaItem.values.where((x)=>x.isPower),hasLength(4));
+  });
+
+  test('Engine records every source, its exact destination and actual spawn',(){
+    for(final d in ['left','right','up','down']){
+      final m=ArenaMatch(humanStarts:true,random:Random(42));
+      m.board=List.generate(7,(_)=>List.filled(7,0));
+      for(final c in [0,1,2,3,7,14,21]){m.board[c~/7][c%7]=2;}
+      final before=m.board.expand((r)=>r).toList();
+      final result=m.move(d);
+      expect(result.moved,isTrue);
+      expect(result.motions.map((m)=>m.from).toSet(),{for(var c=0;c<49;c++)if(before[c]>0)c});
+      final reconstructed=List.filled(49,0);
+      for(final motion in result.motions){
+        expect(motion.value,before[motion.from]);
+        reconstructed[motion.to]+=motion.value;
+      }
+      final spawn=result.spawnedCell!;
+      expect(reconstructed[spawn],0);
+      reconstructed[spawn]=m.tile(spawn);
+      expect(reconstructed,m.board.expand((r)=>r).toList());
+      expect(result.merges,result.motions.length-result.motions.map((m)=>m.to).toSet().length);
+    }
+  });
+
+  test('Initial and refill spawn cells are exact, distinct, and preserve existing tiles',(){
+    final m=ArenaMatch(humanStarts:true,random:Random(43));
+    expect(m.lastTurnSpawns.toSet(),{for(var c=0;c<49;c++)if(m.tile(c)>0)c});
+    expect(m.lastTurnSpawns,hasLength(24));
+    m.board=List.generate(7,(_)=>List.filled(7,0));
+    m.board[3][3]=64;
+    m.endTurn();
+    expect(m.lastTurnSpawns,hasLength(23));
+    expect(m.lastTurnSpawns.toSet(),hasLength(23));
+    expect(m.lastTurnSpawns, isNot(contains(24)));
+    expect(m.tile(24),64);
+    expect(m.board.expand((r)=>r).where((v)=>v>0),hasLength(24));
   });
 
   test('Each free power is usable once, independently for each participant', () {
@@ -212,7 +263,7 @@ void main() {
         var actions=0;
         while(m.movesRemaining>0&&actions++<35){
           final a=m.botEquipmentAction();
-          if(a!=null){expect(m.activate(a.item,cells:a.cells,increases:a.increases),isTrue);continue;}
+          if(a!=null){expect(m.activate(a.item,cells:a.cells),isTrue);continue;}
           final direction=m.bestBotMove();
           if(direction==null)break;
           expect(m.move(direction).moved,isTrue);

@@ -6,7 +6,8 @@ enum ArenaItem {
   overcharge('Przeciążenie','Overcharge','ability_overcharge',22,'+50% punktów za następny ruch, do 80 za aktywację.','+50% points on next swipe, up to 80 per activation.'),
   fusion('Magnetyczna fuzja','Magnetic fusion','ability_magnetic_fusion',24,'Łączy dwie pary równych kafelków (maks. 32).','Merges two equal pairs (source max 32).'),
   reactor('Reaktor','Reactor','ability_reactor',26,'Tworzy cztery ósemki na pustych polach.','Creates four 8 tiles on empty cells.'),
-  transmutation('Transmutacja','Transmutation','ability_transmutation',28,'Podwaja lub dzieli przez dwa trzy kafelki (2–32).','Doubles or halves three tiles (2–32).'),
+  amplify('Amplifikacja','Amplification','ability_transmutation',28,'Podwaja trzy różne kafelki: 2–16 → 4–32.','Doubles three distinct tiles: 2–16 → 4–32.'),
+  degrade('Degradacja','Degradation','ability_transmutation',28,'Dzieli trzy różne kafelki: 4–32 → 2–16.','Halves three distinct tiles: 4–32 → 2–16.'),
   hammer('Młotek','Hammer','power_hammer',0,'Niszczy jeden kafelek.','Destroys one tile.'),
   swap('Zamiana','Swap','power_swap',0,'Zamienia dwa różne kafelki miejscami.','Swaps two different tiles.'),
   relocate('Przeniesienie','Relocate','power_relocate',0,'Przenosi kafelek na puste pole.','Moves a tile to an empty cell.'),
@@ -23,7 +24,7 @@ enum ArenaItem {
     extraMove || overcharge => 0,
     explosion || hammer || reduce => 1,
     swap || relocate => 2,
-    transmutation => 3,
+    amplify || degrade => 3,
     fusion || reactor => 4,
   };
 }
@@ -43,14 +44,14 @@ class ArenaDeck {
     [ArenaItem.hammer,ArenaItem.swap]);
   static ArenaDeck preset(int index) => switch(index) {
     1 => ArenaDeck([ArenaItem.overcharge,ArenaItem.fusion,ArenaItem.reactor],[ArenaItem.swap,ArenaItem.relocate]),
-    2 => ArenaDeck([ArenaItem.transmutation,ArenaItem.extraMove,ArenaItem.reactor],[ArenaItem.reduce,ArenaItem.hammer]),
+    2 => ArenaDeck([ArenaItem.amplify,ArenaItem.degrade,ArenaItem.reactor],[ArenaItem.reduce,ArenaItem.hammer]),
     _ => standard(),
   };
   List<ArenaItem> get items => [...abilities,...powers];
   String encode()=>items.map((x)=>x.name).join(',');
   static ArenaDeck decode(String? value,int fallback) {
     try {
-      final entries=value!.split(',').map((x)=>ArenaItem.values.byName(x)).toList();
+      final entries=value!.split(',').map((x)=>ArenaItem.values.byName(x=='transmutation'?'amplify':x)).toList();
       if(entries.length!=5) return preset(fallback);
       return ArenaDeck(entries.sublist(0,3),entries.sublist(3));
     } catch (_) { return preset(fallback); }

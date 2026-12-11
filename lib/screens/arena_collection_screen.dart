@@ -13,7 +13,15 @@ class ArenaLoadout extends ChangeNotifier {
     final prefs=await SharedPreferences.getInstance();
     if(_disposed)return;
     active=(prefs.getInt('arena_active_deck_v1')??0).clamp(0,2).toInt();
-    for(var i=0;i<3;i++){decks[i]=ArenaDeck.decode(prefs.getString('arena_deck_v1_$i'),i);}
+    for(var i=0;i<3;i++){
+      final key='arena_deck_v1_$i';
+      final stored=prefs.getString(key);
+      decks[i]=ArenaDeck.decode(stored,i);
+      if(stored!=null&&stored.split(',').contains('transmutation')){
+        await prefs.setString(key,decks[i].encode());
+      }
+      if(_disposed)return;
+    }
     notifyListeners();
   }
   Future<void> select(int index) async{
@@ -137,7 +145,7 @@ class _DeckEditorState extends State<_DeckEditor>{
     showDialog<ArenaItem>(context:context,builder:(ctx)=>SimpleDialog(backgroundColor:const Color(0xff251a40),
       title:Text(tr('Którą kartę wymienić?','Replace which card?'),style:const TextStyle(color:arenaGold)),
       children:[for(final old in list) SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,old),
-        child:Row(children:[Image.asset(old.asset,width:36,height:36),const SizedBox(width:9),
+        child:Row(children:[SizedBox(width:36,height:36,child:ArenaAbilityArt(item:old)),const SizedBox(width:9),
           Expanded(child:Text(old.label(polish),style:const TextStyle(color:Colors.white)))]))])).then((old){
       if(old!=null&&mounted&&list.contains(old)&&!list.contains(item))setState(()=>list[list.indexOf(old)]=item);
     });

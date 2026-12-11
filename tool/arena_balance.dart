@@ -3,7 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import '../lib/services/arena_match.dart';
+import 'package:firstgame/services/arena_match.dart';
 
 List<List<T>> combinations<T>(List<T> items,int n){
   final result=<List<T>>[];
@@ -110,7 +110,7 @@ void main(List<String> args){
         }
         for(final p in ArenaParticipant.values){
           if(m.energy[p]!<0||m.milestoneEnergy[p]!>ArenaMatch.bonusEnergyCap||
-              m.earnedEnergy[p]!-m.spentEnergy[p]!=m.energy[p]){
+              m.earnedEnergy[p]! - m.spentEnergy[p]! != m.energy[p]){
             throw StateError('Energy accounting violated for ${p.name}');
           }
         }
